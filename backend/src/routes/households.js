@@ -35,7 +35,6 @@ const HOUSEHOLD_FIELDS = [
   'purok',
   'residence',
   'length_residency',
-  'household_status',
   'sex',
   'age',
   'birthday',
@@ -382,7 +381,6 @@ router.use(auth);
  |--------------------------------------------------------------------------
 */
 const INCOME_PROOF_BUCKET = 'income-proofs';
-const INCOME_PROOF_MAX_FILES = 5;
 const INCOME_PROOF_MAX_FILE_SIZE = 5 * 1024 * 1024;
 const INCOME_PROOF_SIGNED_URL_EXPIRY = 3600;
 const INCOME_PROOF_TYPES = new Map([
@@ -405,7 +403,6 @@ function getIncomeProofSupabaseAdmin() {
 
 const incomeProofUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { files: INCOME_PROOF_MAX_FILES, fileSize: INCOME_PROOF_MAX_FILE_SIZE },
   fileFilter: (_req, file, callback) => {
     if (!INCOME_PROOF_TYPES.has(file.mimetype)) {
       return callback(new Error('Only JPG, PNG, and WEBP images are allowed.'));
@@ -415,7 +412,7 @@ const incomeProofUpload = multer({
 });
 
 function handleIncomeProofUpload(req, res, next) {
-  incomeProofUpload.array('files', INCOME_PROOF_MAX_FILES)(req, res, (error) => {
+  incomeProofUpload.array('files')(req, res, (error) => {
     if (!error) return next();
     const message = error.code === 'LIMIT_FILE_SIZE'
       ? 'Each image must be 5 MB or smaller.'
