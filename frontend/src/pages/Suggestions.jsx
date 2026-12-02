@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import toast from 'react-hot-toast';
-import { useNavigate } from 'react-router-dom';
 
 import {
   PageHeader,
@@ -20,14 +19,111 @@ const PUROKS = [
 ];
 
 function hasIncomeProof(household) {
-  const images = household?.income_proof_images;
+  if (!household) return false;
 
-  return (
-    Array.isArray(images) &&
-    images.some((image) =>
-      typeof image === 'string' ? image.trim().length > 0 : Boolean(image)
-    )
-  );
+  const flag = household.has_income_proof;
+
+  if (
+    flag === true ||
+    flag === 1 ||
+    String(flag).trim().toLowerCase() === 'true'
+  ) {
+    return true;
+  }
+
+  const proofFields = [
+    household.income_proof_images,
+    household.income_proofs,
+    household.income_proof,
+  ];
+
+  return proofFields.some((proof) => {
+    if (Array.isArray(proof)) {
+      return proof.some((item) => {
+        if (typeof item === 'string') {
+          return item.trim().length > 0;
+        }
+
+        return Boolean(
+          item?.image_url ||
+          item?.file_url ||
+          item?.storage_path ||
+          item?.path
+        );
+      });
+    }
+
+    if (typeof proof === 'string') {
+      const value = proof.trim();
+
+      if (!value || value === '{}' || value === '[]') {
+        return false;
+      }
+
+      try {
+        const parsed = JSON.parse(value);
+
+        if (Array.isArray(parsed)) {
+          return parsed.length > 0;
+        }
+
+        return Boolean(parsed);
+      } catch {
+        // Handles PostgreSQL array text, for example:
+        // {"proof1.jpg","proof2.jpg"}
+        return value !== '{}' && value !== '[]';
+      }
+    }
+
+    return false;
+  });
+}
+
+function isActiveHousehold(household) {
+  const householdStatus = String(
+    household?.household_status ||
+      household?.status ||
+      'Active'
+  )
+    .trim()
+    .toLowerCase();
+
+  return householdStatus === 'active';
+}
+
+function normalizeVulnerability(value) {
+  const text = String(value || '')
+    .trim()
+    .toLowerCase();
+
+  if (text.includes('high')) {
+    return 'High Vulnerable';
+  }
+
+  if (text.includes('moderate') || text.includes('medium')) {
+    return 'Moderate Vulnerable';
+  }
+
+  if (text.includes('low')) {
+    return 'Low Vulnerable';
+  }
+
+  if (
+    text.includes('not vulnerable') ||
+    text.includes('no vulnerability')
+  ) {
+    return 'Not Vulnerable';
+  }
+
+  return 'Not Vulnerable';
+}
+
+function isBlockedValidationStatus(status) {
+  const normalized = String(status || '')
+    .trim()
+    .toLowerCase();
+
+  return normalized === 'pending' || normalized === 'approved';
 }
 
 /* ==========================================================================
@@ -134,7 +230,6 @@ export default function Suggestions() {
   // STATE
   // ==================================================
 
-  const navigate = useNavigate();
 
   const [households, setHouseholds] = useState([]);
   const [programs, setPrograms] = useState([]);
@@ -176,6 +271,7 @@ export default function Suggestions() {
         setProgramLoading(true);
 
         const data = await api.get('/programs');
+        console.log('ASSISTANCE PROGRAMS:', data?.programs);
 
         if (!mounted) return;
 
@@ -222,6 +318,7 @@ export default function Suggestions() {
         setLoading(true);
 
         const data = await api.get('/households');
+        console.log('HOUSEHOLDS:', data?.households);
 
         if (!mounted) return;
 
@@ -307,22 +404,58 @@ export default function Suggestions() {
   // ==================================================
 
   const getProgramValidation = (householdId, programId) => {
-    if (!householdId || !programId) return null;
+  if (!householdId || !programId) return null;
 
-    return (
-      beneficiaryStatuses
-        .filter(
-          (item) =>
-            String(item.household_id) === String(householdId) &&
-            String(item.program_id) === String(programId)
-        )
-        .sort(
-          (a, b) =>
-            new Date(b.submitted_at || 0).getTime() -
-            new Date(a.submitted_at || 0).getTime()
-        )[0] || null
-    );
-  };
+  const matchingRecords = beneficiaryStatuses.filter(
+    (item) =>
+      String(item.household_id) === String(householdId) &&
+      String(item.program_id) === String(programId)
+  );
+
+  matchingRecords.sort(
+    (a, b) =>
+      new Date(b.submitted_at || 0).getTime() -
+      new Date(a.submitted_at || 0).getTime()
+  );
+
+  return matchingRecords[0] || null;
+};
+
+
+const getHouseholdProgramStatus = (household) => {
+  const householdId = household?.household_id;
+
+  if (!householdId) return 'Not Submitted';
+
+  const matchingRecords = beneficiaryStatuses.filter(
+    (item) =>
+      String(item.household_id) === String(householdId)
+  );
+
+  if (!matchingRecords.length) {
+    return 'Not Submitted';
+  }
+
+  matchingRecords.sort(
+    (a, b) =>
+      new Date(b.submitted_at || 0).getTime() -
+      new Date(a.submitted_at || 0).getTime()
+  );
+
+  const latest = matchingRecords[0];
+
+  const status = String(
+    latest?.validation_status || ''
+  )
+    .trim()
+    .toLowerCase();
+
+  if (status === 'approved') return 'Validated';
+  if (status === 'pending') return 'Pending';
+  if (status === 'rejected') return 'Rejected';
+
+  return 'Not Submitted';
+};
 
   // ==================================================
   // NORMALIZE SUGGESTED PROGRAMS
@@ -403,28 +536,37 @@ export default function Suggestions() {
   // ==================================================
 
   const filtered = useMemo(() => {
-    const searchText = q.trim().toLowerCase();
+  const searchText = q.trim().toLowerCase();
 
-    return households.filter((household) => {
-      // Must have an income-proof image
-      if (!hasIncomeProof(household)) return false;
+  return households.filter((household) => {
+    if (!isActiveHousehold(household)) return false;
+    if (!hasIncomeProof(household)) return false;
 
-      // Must have at least one suggested program
-      const normalized = normalizeSuggestedPrograms(household.suggested_programs);
+    const normalized = normalizeSuggestedPrograms(
+      household.suggested_programs
+    );
 
-      if (normalized.length === 0) return false;
+    if (normalized.length === 0) return false;
 
-      const householdName = String(household.household_head_name || '').toLowerCase();
+    const householdName = String(
+      household.household_head_name || ''
+    ).toLowerCase();
 
-      const matchesSearch = !searchText || householdName.includes(searchText);
-      const matchesStatus = !status || household.vulnerability === status;
-      const matchesPurok = !purok || String(household.purok) === String(purok);
+    const matchesSearch =
+      !searchText || householdName.includes(searchText);
 
-      return matchesSearch && matchesStatus && matchesPurok;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [households, q, status, purok, programs]);
+    const matchesStatus =
+      !status ||
+      status === 'All Vulnerability Levels' ||
+      normalizeVulnerability(household.vulnerability) === status;
 
+    const matchesPurok =
+      !purok ||
+      String(household.purok) === String(purok);
+
+    return matchesSearch && matchesStatus && matchesPurok;
+  });
+}, [households, q, status, purok, programs]);
   // ==================================================
   // SUGGESTED PROGRAMS (dropdown)
   // ==================================================
@@ -432,7 +574,10 @@ export default function Suggestions() {
   const suggestedPrograms = useMemo(() => {
     const programMap = new Map();
 
-    households.filter(hasIncomeProof).forEach((household) => {
+    households
+  .filter(isActiveHousehold)
+  .filter(hasIncomeProof)
+  .forEach((household) => {
       const normalized = normalizeSuggestedPrograms(household.suggested_programs);
 
       normalized.forEach((program) => {
@@ -496,7 +641,8 @@ export default function Suggestions() {
     };
 
     return households
-      .filter(hasIncomeProof)
+  .filter(isActiveHousehold)
+  .filter(hasIncomeProof)
       .filter((household) => {
         const suggested = normalizeSuggestedPrograms(household.suggested_programs);
 
@@ -513,24 +659,24 @@ export default function Suggestions() {
         }
 
         return (
-          String(household.vulnerability || '').toLowerCase() ===
-          vulnerabilityFilter.toLowerCase()
-        );
+  normalizeVulnerability(household.vulnerability) ===
+  vulnerabilityFilter
+);
       })
       .filter((household) => {
-        const existing = getProgramValidation(
-          household.household_id,
-          selectedProgramId
-        );
+  const existing = getProgramValidation(
+    household.household_id,
+    selectedProgramId
+  );
 
-        return !(
-          existing &&
-          ['Pending', 'Approved'].includes(String(existing.validation_status))
-        );
-      })
+  return !isBlockedValidationStatus(
+    existing?.validation_status
+  );
+})
       .sort((a, b) => {
         const priorityDifference =
-          (priority[a.vulnerability] || 99) - (priority[b.vulnerability] || 99);
+  (priority[normalizeVulnerability(a.vulnerability)] || 99) -
+  (priority[normalizeVulnerability(b.vulnerability)] || 99);
 
         if (priorityDifference !== 0) return priorityDifference;
 
@@ -607,6 +753,13 @@ export default function Suggestions() {
       return;
     }
 
+    if (!isActiveHousehold(household)) {
+  toast.error(
+    'Inactive households cannot be added for assistance.'
+  );
+  return;
+}
+
     if (!household?.household_id) {
       toast.error('Invalid household.');
       return;
@@ -617,19 +770,16 @@ export default function Suggestions() {
       generated.program_id
     );
 
-    if (existingStatus?.validation_status === 'Pending') {
-      toast.error(
-        `${household.household_head_name || 'This household'} is already Pending for ${generated.program}.`
-      );
-      return;
-    }
-
-    if (existingStatus?.validation_status === 'Approved') {
-      toast.error(
-        `${household.household_head_name || 'This household'} is already Approved for ${generated.program}.`
-      );
-      return;
-    }
+    if (
+  isBlockedValidationStatus(
+    existingStatus?.validation_status
+  )
+) {
+  toast.error(
+    `${household.household_head_name || 'This household'} is already ${existingStatus.validation_status} for ${generated.program}.`
+  );
+  return;
+}
 
     setGenerated((previous) => {
       if (!previous) return previous;
@@ -738,6 +888,16 @@ export default function Suggestions() {
           continue;
         }
 
+        if (!isActiveHousehold(household)) {
+  console.warn(
+    'Skipped inactive household:',
+    householdId
+  );
+
+  skipped++;
+  continue;
+}
+
         if (!householdId) {
           console.error('Missing household_id:', household);
           failed++;
@@ -748,9 +908,10 @@ export default function Suggestions() {
         const existing = getProgramValidation(householdId, selectedProgramId);
 
         if (
-          existing &&
-          ['Pending', 'Approved'].includes(existing.validation_status)
-        ) {
+  isBlockedValidationStatus(
+    existing?.validation_status
+  )
+) {
           skipped++;
           continue;
         }
@@ -870,7 +1031,9 @@ export default function Suggestions() {
       );
 
       const newItems = previous.available.filter((item) => {
-        if (!hasIncomeProof(item)) return false;
+  if (!isActiveHousehold(item)) return false;
+
+  if (!hasIncomeProof(item)) return false;
 
         const householdId = String(item.household_id);
 
@@ -878,10 +1041,9 @@ export default function Suggestions() {
 
         const existing = getProgramValidation(householdId, previous.program_id);
 
-        return !(
-          existing &&
-          ['Pending', 'Approved'].includes(String(existing.validation_status))
-        );
+        return !isBlockedValidationStatus(
+  existing?.validation_status
+);
       });
 
       return {
@@ -948,9 +1110,7 @@ export default function Suggestions() {
           />
         </div>
 
-        <PrimaryButton onClick={() => navigate('/calamity-program')}>
-          + Add Household Calamity
-        </PrimaryButton>
+  
       </div>
 
       {/* FILTERS */}
@@ -968,10 +1128,25 @@ export default function Suggestions() {
           className="max-w-xs"
         >
           <option value="">All Vulnerable</option>
-          <option value="High Vulnerable">High Vulnerable</option>
-          <option value="Moderate Vulnerable">Moderate Vulnerable</option>
-          <option value="Low Vulnerable">Low Vulnerable</option>
-          <option value="Not Vulnerable">Not Vulnerable</option>
+          <option value="High Vulnerable">
+  High Vulnerable
+</option>
+
+<option value="Moderate Vulnerable">
+  Moderate Vulnerable
+</option>
+
+<option value="Low Vulnerable">
+  Low Vulnerable
+</option>
+
+<option value="Not Vulnerable">
+  Not Vulnerable
+</option>
+
+<option value="All Vulnerability Levels">
+  All Vulnerability Levels
+</option>
         </Select>
 
         <Select value={purok} onChange={(e) => setPurok(e.target.value)}>
@@ -1041,11 +1216,25 @@ export default function Suggestions() {
                   onChange={(e) => setVulnerabilityFilter(e.target.value)}
                   className={fieldClass}
                 >
-                  <option value="High Vulnerable">High Vulnerable</option>
-                  <option value="Moderate Vulnerable">Moderate Vulnerable</option>
-                  <option value="All Vulnerability Levels">
-                    All Vulnerability Levels
-                  </option>
+                  <option value="High Vulnerable">
+  High Vulnerable
+</option>
+
+<option value="Moderate Vulnerable">
+  Moderate Vulnerable
+</option>
+
+<option value="Low Vulnerable">
+  Low Vulnerable
+</option>
+
+<option value="Not Vulnerable">
+  Not Vulnerable
+</option>
+
+<option value="All Vulnerability Levels">
+  All Vulnerability Levels
+</option>
                 </select>
               </label>
 
@@ -1273,9 +1462,9 @@ export default function Suggestions() {
                     </td>
 
                     <td className="px-4 py-3">
-                      <span className="rounded-full bg-amber-50 px-3 py-1 text-base font-semibold text-amber-700 ring-1 ring-amber-200">
-                        Pending
-                      </span>
+                      <span className="rounded-full bg-blue-50 px-3 py-1 text-base font-semibold text-blue-700 ring-1 ring-blue-200">
+  Selected
+</span>
                     </td>
 
                     <td className="px-4 py-3">
@@ -1377,10 +1566,12 @@ export default function Suggestions() {
                     </td>
 
                     <td className="px-4 py-3">
-                      <Status tone={statusTone(household.validation_status)}>
-                        {household.validation_status || 'Pending'}
-                      </Status>
-                    </td>
+  <Status
+    tone={statusTone(household.validated_status)}
+  >
+    {household.validated_status}
+  </Status>
+</td>
                   </tr>
                 );
               })}
@@ -1434,7 +1625,7 @@ export default function Suggestions() {
                 Current status
               </dt>
               <dd className="mt-1 text-2xl font-semibold text-gray-900">
-                {detail.validation_status || 'Pending'}
+                {getHouseholdProgramStatus(detail)}
               </dd>
             </div>
 
