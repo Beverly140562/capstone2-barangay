@@ -70,6 +70,9 @@ const EMPTY = {
   given_name: '',
   middle_name: '',
 
+  household_status: 'Active',
+
+
   family_position: '',
   family_number: '',
   address: '',
@@ -458,7 +461,8 @@ const removeIncomeProofFile = (index) => {
           potable_water_supply: household.potable_water_supply ?? '',
           four_ps_member: household.four_ps_member ?? '',
           consent: household.consent ?? '',
-
+          household_status:
+            household.household_status ?? 'Active',
           family_position:
             household.family_position ?? '',
 
@@ -977,7 +981,8 @@ if (duplicateCheck?.duplicate) {
         potable_water_supply: form.potable_water_supply || null,
         four_ps_member: form.four_ps_member || null,
         consent: form.consent || null,
-
+        household_status:
+          form.household_status || 'Active',
         family_position:
           form.family_position.trim() || null,
 
@@ -1526,6 +1531,8 @@ const importBulkMembers = async () => {
               </Select>
             </Row>
 
+           
+
 
             <Row label="Length Residency (years)">
               <input
@@ -1573,45 +1580,58 @@ const importBulkMembers = async () => {
   </div>
 </Row>
 
+<Row label="Gender">
+  <div className="flex flex-col gap-2 text-xl text-gray-800">
+    {[
+      { label: 'Female', value: 'female' },
+      { label: 'Male', value: 'male' },
+      { label: 'Not Specified', value: 'not specified' },
+    ].map((option) => (
+      <label
+        key={option.value}
+        className="flex items-center gap-4 cursor-pointer"
+      >
+        <input
+          type="radio"
+          name="sex"
+          value={option.value}
+          checked={form.sex === option.value}
+          onChange={set('sex')}
+          className="accent-brand"
+          required
+        />
 
-            <Row label="Gender">
+        <span>{option.label}</span>
+      </label>
+    ))}
+  </div>
+</Row>
 
-              <div className="flex gap-6 text-xl text-gray-800">
+<Row label="Household Status">
+  <div className="flex flex-col gap-2 text-xl text-gray-800">
+    {[
+      { label: 'Active', value: 'Active' },
+      { label: 'Inactive', value: 'Inactive' },
+    ].map((option) => (
+      <label
+        key={option.value}
+        className="flex items-center gap-4 cursor-pointer"
+      >
+        <input
+          type="radio"
+          name="household_status"
+          value={option.value}
+          checked={form.household_status === option.value}
+          onChange={set('household_status')}
+          className="accent-brand"
+          required
+        />
 
-                {[
-                  'female',
-                  'male',
-                  'not specified'
-                ].map((gender) => (
-
-                  <label
-                    key={gender}
-                    className="flex items-center gap-2"
-                  >
-
-                    <input
-                      type="radio"
-                      name="sex"
-                      value={gender}
-                      checked={
-                        form.sex === gender
-                      }
-                      onChange={set('sex')}
-                      className="accent-brand"
-                    />
-
-                    {gender
-                      .charAt(0)
-                      .toUpperCase() +
-                      gender.slice(1)}
-
-                  </label>
-
-                ))}
-
-              </div>
-
-            </Row>
+        <span>{option.label}</span>
+      </label>
+    ))}
+  </div>
+</Row>
 
 
             <Row label="Date of Birth">

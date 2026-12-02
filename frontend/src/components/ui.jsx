@@ -85,10 +85,10 @@ export function statusTone(status = '') {
 export function Input({ label, ...props }) {
   return (
     <label className="block text-xl">
-      <span className="text-gray-700 font-semibold mb-1 block text-xl">{label}</span>
+      <span className="text-gray-700 font-semibold mb-1 block text-lg">{label}</span>
       <input
         {...props}
-        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 text-2xl focus:outline-none focus:ring-2 focus:ring-brand"
+        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 text-xl focus:outline-none focus:ring-2 focus:ring-brand"
       />
     </label>
   );
@@ -97,10 +97,10 @@ export function Input({ label, ...props }) {
 export function Select({ label, children, ...props }) {
   return (
     <label className="block text-xl">
-      <span className="text-gray-700  text-xl font-semibold mb-1 block">{label}</span>
+      <span className="text-gray-700  text-lg font-semibold mb-1 block">{label}</span>
       <select
         {...props}
-        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 text-2xl focus:outline-none focus:ring-2 focus:ring-brand"
+        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 text-xl focus:outline-none focus:ring-2 focus:ring-brand"
       >
         {children}
       </select>

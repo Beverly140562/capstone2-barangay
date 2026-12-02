@@ -35,6 +35,7 @@ const HOUSEHOLD_FIELDS = [
   'purok',
   'residence',
   'length_residency',
+  'household_status',
   'sex',
   'age',
   'birthday',
