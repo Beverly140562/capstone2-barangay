@@ -220,6 +220,10 @@ function SubHeading({ title, count, hint }) {
   );
 }
 
+function getHouseholdValidationStatus(household) {
+  return household?.household_validation_status || household?.validation_status;
+}
+
 const cell = 'px-4 py-3 text-2xl';
 const fieldClass =
   'rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-lg font-medium text-gray-900 ' +
@@ -1567,9 +1571,9 @@ const getHouseholdProgramStatus = (household) => {
 
                     <td className="px-4 py-3">
   <Status
-    tone={statusTone(household.validated_status)}
+    tone={statusTone(getHouseholdValidationStatus(household))}
   >
-    {household.validated_status}
+    {getHouseholdValidationStatus(household)}
   </Status>
 </td>
                   </tr>
