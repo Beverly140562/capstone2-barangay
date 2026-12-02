@@ -1547,7 +1547,7 @@ const importBulkMembers = async () => {
 <Row label="Residence">
   <div className="flex flex-col gap-2 text-xl text-gray-800">
     {[
-      { label: 'House Owner', value: 'Owner', field: 'house_owner' },
+      { label: 'Owner', value: 'Owner', field: 'house_owner' },
       { label: 'Renter', value: 'Renter', field: 'renter' },
       { label: 'Sharer', value: 'Sharer', field: 'sharer' },
       { label: 'Caretaker', value: 'Caretaker', field: 'caretaker' },
