@@ -280,14 +280,26 @@ create table if not exists public.household_income_proofs (
   uploaded_at timestamptz not null default now(),
   constraint household_income_proofs_household_path_unique unique (household_id, image_path)
 );
-create index if not exists household_income_proofs_household_id_idx
-  on public.household_income_proofs (household_id);
-insert into public.household_income_proofs (household_id, image_path)
-select h.household_id, p.proof_path
-from public.households h
-cross join lateral unnest(coalesce(h.household_income_proofs, array[]::text[])) as p(proof_path)
-where p.proof_path is not null and btrim(p.proof_path) <> ''
-on conflict (household_id, image_path) do nothing;
-commit;
+-- =====================================================================
+-- HOUSEHOLD INCOME PROOFS
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS public.household_income_proofs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    household_id UUID NOT NULL
+        REFERENCES public.households(household_id)
+        ON DELETE CASCADE,
+
+    image_path TEXT NOT NULL,
+
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT household_income_proofs_household_path_unique
+        UNIQUE (household_id, image_path)
+);
+
+CREATE INDEX IF NOT EXISTS household_income_proofs_household_id_idx
+ON public.household_income_proofs (household_id);
 -- Verify migration before running separately:
 -- alter table public.households drop column household_income_proofs;
