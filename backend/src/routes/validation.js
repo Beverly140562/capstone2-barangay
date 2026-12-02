@@ -94,7 +94,7 @@ router.get(
         LEFT JOIN assistance_programs p
           ON p.program_id = bv.program_id
 
-        WHERE bv.validation_status = 'Pending'
+        WHERE LOWER(TRIM(bv.validation_status)) = 'pending'
 
         ORDER BY bv.submitted_at DESC
       `);
@@ -153,8 +153,9 @@ router.get(
       `);
 
       return res.json({
-        statuses: rows,
-      });
+  statuses: rows,
+  validations: rows,
+});
     } catch (error) {
       console.error(
         'GET /beneficiary-validation/statuses ERROR:',
@@ -204,22 +205,40 @@ router.post(
         });
       }
 
-      // ------------------------------------------------
-      // VERIFY HOUSEHOLD
-      // ------------------------------------------------
+    // ------------------------------------------------
+// VERIFY HOUSEHOLD
+// ------------------------------------------------
 
-      const household = await query(
+const householdRows = await query(
   `
-  SELECT household_id
+  SELECT
+    household_id,
+    household_status
   FROM households
   WHERE household_id = $1::uuid
   `,
   [household_id]
 );
 
-if (!household[0]) {
+const household = householdRows[0];
+
+if (!household) {
   return res.status(404).json({
     error: 'Household not found.',
+  });
+}
+
+const householdStatus = String(
+  household.household_status || 'Active'
+)
+  .trim()
+  .toLowerCase();
+
+if (householdStatus !== 'active') {
+  return res.status(400).json({
+    error:
+      'Inactive households cannot be submitted for assistance.',
+    code: 'HOUSEHOLD_INACTIVE',
   });
 }
 
@@ -237,12 +256,10 @@ const incomeProofRows = await query(
   [household_id]
 );
 
-const hasIncomeProof = incomeProofRows.length > 0;
-
-if (!hasIncomeProof) {
+if (incomeProofRows.length === 0) {
   return res.status(400).json({
     error:
-      'This household cannot be submitted for assistance because no income-proof image has been uploaded. Please upload at least one income-proof image first.',
+      'This household cannot be submitted because no income-proof image has been uploaded.',
     code: 'INCOME_PROOF_REQUIRED',
   });
 }
@@ -289,19 +306,27 @@ if (!hasIncomeProof) {
       );
 
       if (existing[0]) {
-  const current = existing[0];
+  const currentStatus = String(
+    existing[0].validation_status || ''
+  )
+    .trim()
+    .toLowerCase();
 
-  if (
-    current.validation_status === 'Pending' ||
-    current.validation_status === 'Approved'
-  ) {
+  if (currentStatus === 'pending') {
     return res.status(409).json({
       error:
-        current.validation_status === 'Pending'
-          ? 'This household is already Pending for this assistance program.'
-          : 'This household is already Approved for this assistance program.',
+        'This household is already Pending for this assistance program.',
     });
   }
+
+  if (currentStatus === 'approved') {
+    return res.status(409).json({
+      error:
+        'This household is already Approved for this assistance program.',
+    });
+  }
+
+  // Rejected records may be resubmitted.
 }
 
       // ------------------------------------------------
@@ -531,20 +556,52 @@ router.patch(
 
       const validation = existing[0];
 
+      // Recheck household status before approval.
+if (decision === 'Approved') {
+  const householdRows = await query(
+    `
+    SELECT household_status
+    FROM households
+    WHERE household_id = $1::uuid
+    `,
+    [validation.household_id]
+  );
+
+  if (!householdRows[0]) {
+    return res.status(404).json({
+      error: 'Household not found.',
+    });
+  }
+
+  const householdStatus = String(
+    householdRows[0].household_status || 'Active'
+  )
+    .trim()
+    .toLowerCase();
+
+  if (householdStatus !== 'active') {
+    return res.status(400).json({
+      error: 'Inactive households cannot be approved for assistance.',
+      code: 'HOUSEHOLD_INACTIVE',
+    });
+  }
+}
       // ------------------------------------------------
       // ONLY PENDING CAN BE PROCESSED
       // ------------------------------------------------
 
-      if (
-        validation.validation_status !==
-        'Pending'
-      ) {
-        return res.status(409).json({
-          error:
-            `This beneficiary is already ` +
-            `${validation.validation_status}.`,
-        });
-      }
+      const currentStatus = String(
+  validation.validation_status || ''
+)
+  .trim()
+  .toLowerCase();
+
+if (currentStatus !== 'pending') {
+  return res.status(409).json({
+    error:
+      `This beneficiary is already ${validation.validation_status}.`,
+  });
+}
 // ------------------------------------------------
 // RECHECK INCOME-PROOF IMAGE BEFORE APPROVAL
 // ------------------------------------------------

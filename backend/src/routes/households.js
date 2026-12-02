@@ -921,6 +921,13 @@ router.get('/:id/members', async (req, res) => {
 /* ------------------------------------------------------------------
  * GET ALL HOUSEHOLDS
  * ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------
+ * GET ALL HOUSEHOLDS
+ * Includes income-proof status from household_income_proofs.
+ * This allows the Assistance Programs frontend to detect uploaded
+ * proof images without exposing private Storage paths.
+ * ------------------------------------------------------------------ */
 router.get('/', async (req, res) => {
   try {
     const { validation_status, purok, q } = req.query;
@@ -954,22 +961,47 @@ router.get('/', async (req, res) => {
       `
         SELECT
           h.*,
-          u.full_name AS encoded_by
+          u.full_name AS encoded_by,
+
+          EXISTS (
+            SELECT 1
+            FROM household_income_proofs hip
+            WHERE hip.household_id = h.household_id
+          ) AS has_income_proof,
+
+          (
+            SELECT COUNT(*)::int
+            FROM household_income_proofs hip
+            WHERE hip.household_id = h.household_id
+          ) AS income_proof_count
+
         FROM households h
+
         LEFT JOIN users u
           ON u.user_id = h.user_id
-        ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+
+        ${conditions.length
+          ? `WHERE ${conditions.join(' AND ')}`
+          : ''}
+
         ORDER BY h.created_at DESC
       `,
       params
     );
 
-    res.json({ households: rows });
+    return res.json({
+      households: rows,
+      count: rows.length,
+    });
   } catch (error) {
     console.error('GET /households error:', error);
 
-    res.status(500).json({
+    return res.status(500).json({
       error: 'Failed to load household records.',
+      details:
+        process.env.NODE_ENV === 'development'
+          ? error.message
+          : undefined,
     });
   }
 });

@@ -1958,10 +1958,7 @@ export default function HouseholdForm() {
 
             <p className="text-sm text-gray-500 mb-3">
               Columns: full_name (required), relationship_hh, birthday,
-              sex, civil_status, education_attainment, occupation,
-              occupation_details, disability_present, monthly_income.
-              Occupation details are required for Self-employed,
-              Government and Private.
+              sex, civil_status
             </p>
 
             <input
