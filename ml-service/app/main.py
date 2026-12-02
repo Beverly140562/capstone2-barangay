@@ -179,7 +179,8 @@ class Household(BaseModel):
     monthly_income: float | None = None
     household_monthly_income: float | None = None
 
-has_income_proof: bool = False
+    # Computed by the backend from household_income_proofs.
+    has_income_proof: bool = False
 
     family_number: int | None = None
     family_position: str | None = None
@@ -860,6 +861,7 @@ def normalize_rule(value: str | None) -> str:
     return " ".join(str(value).strip().lower().split())
 
 
+
 def match_programs(
     household: Household,
     vulnerability: str,
@@ -868,22 +870,24 @@ def match_programs(
 
     matched_programs = []
 
-    # Only the household head's proof is checked.
+    # Only the household head's income proof is checked.
     proof_available = has_income_proof(
-    household.has_income_proof
-)
+        household.has_income_proof
+    )
 
     print(
-    "[PROGRAM MATCHING] Household has income proof:",
-    household.has_income_proof,
-    flush=True,
-)
+        "[PROGRAM MATCHING] Household has income proof:",
+        household.has_income_proof,
+        flush=True,
+    )
+
     print(
         "[PROGRAM MATCHING] Proof available:",
         proof_available,
         flush=True,
     )
 
+    # Do not suggest assistance without income proof.
     if not proof_available:
         print(
             "[PROGRAM MATCHING] No proof. Suggestions disabled.",
@@ -933,7 +937,6 @@ def match_programs(
 
         if isinstance(raw_rules, dict):
             rules = raw_rules
-
         else:
             try:
                 rules = json.loads(raw_rules)
@@ -988,10 +991,12 @@ def match_programs(
                     minimum_size = int(
                         condition.rsplit("_", 1)[1]
                     )
+
                     condition_results.append(
                         family_size is not None
                         and family_size >= minimum_size
                     )
+
                 except ValueError:
                     condition_results.append(False)
 
@@ -1054,6 +1059,7 @@ def match_programs(
             })
 
     return matched_programs
+
 # ============================================================
 # COLAB RANDOM FOREST PREDICTION
 # ============================================================
@@ -1438,19 +1444,19 @@ def predict(request: PredictionRequest):
             flush=True,
         )
 
-print(
-    "[ML] Household has income proof:",
-    request.household.has_income_proof,
-    flush=True,
-)
+        print(
+            "[ML] Household has income proof:",
+            request.household.has_income_proof,
+            flush=True,
+        )
 
-print(
-    "[ML] Household proof detected:",
-    has_income_proof(
-        request.household.has_income_proof
-    ),
-    flush=True,
-)
+        print(
+            "[ML] Household proof detected:",
+            has_income_proof(
+                request.household.has_income_proof
+            ),
+            flush=True,
+        )
 
         result = predict_one(
             request.household,
