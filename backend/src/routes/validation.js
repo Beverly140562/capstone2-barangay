@@ -210,31 +210,34 @@ router.post(
 
       const household = await query(
   `
-  SELECT
-    household_id,
-    COALESCE(income_proof_images, ARRAY[]::TEXT[])
-      AS income_proof_images
+  SELECT household_id
   FROM households
   WHERE household_id = $1::uuid
   `,
   [household_id]
 );
 
-      if (!household[0]) {
-        return res.status(404).json({
-          error: 'Household not found.',
-        });
-      }
+if (!household[0]) {
+  return res.status(404).json({
+    error: 'Household not found.',
+  });
+}
 
-      // ------------------------------------------------
+// ------------------------------------------------
 // REQUIRE INCOME-PROOF IMAGE
 // ------------------------------------------------
 
-const hasIncomeProof =
-  Array.isArray(household[0].income_proof_images) &&
-  household[0].income_proof_images.some(
-    (path) => typeof path === 'string' && path.trim().length > 0
-  );
+const incomeProofRows = await query(
+  `
+  SELECT 1
+  FROM household_income_proofs
+  WHERE household_id = $1::uuid
+  LIMIT 1
+  `,
+  [household_id]
+);
+
+const hasIncomeProof = incomeProofRows.length > 0;
 
 if (!hasIncomeProof) {
   return res.status(400).json({
@@ -243,7 +246,6 @@ if (!hasIncomeProof) {
     code: 'INCOME_PROOF_REQUIRED',
   });
 }
-
       // ------------------------------------------------
       // VERIFY PROGRAM
       // ------------------------------------------------
@@ -500,7 +502,6 @@ router.patch(
 
           h.household_head_name,
           h.user_id,
-          h.income_proof_images,
           encoder.full_name AS encoded_by,
 
           p.program_name
@@ -544,17 +545,22 @@ router.patch(
             `${validation.validation_status}.`,
         });
       }
-
-      // ------------------------------------------------
+// ------------------------------------------------
 // RECHECK INCOME-PROOF IMAGE BEFORE APPROVAL
 // ------------------------------------------------
 
 if (decision === 'Approved') {
-  const hasIncomeProof =
-    Array.isArray(validation.income_proof_images) &&
-    validation.income_proof_images.some(
-      (path) => typeof path === 'string' && path.trim().length > 0
-    );
+  const incomeProofRows = await query(
+    `
+    SELECT 1
+    FROM household_income_proofs
+    WHERE household_id = $1::uuid
+    LIMIT 1
+    `,
+    [validation.household_id]
+  );
+
+  const hasIncomeProof = incomeProofRows.length > 0;
 
   if (!hasIncomeProof) {
     return res.status(400).json({
@@ -564,7 +570,6 @@ if (decision === 'Approved') {
     });
   }
 }
-
       // ------------------------------------------------
       // UPDATE VALIDATION
       // ------------------------------------------------

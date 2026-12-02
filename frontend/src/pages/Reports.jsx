@@ -319,9 +319,11 @@ function getReportColumns(reportType) {
       column('Monthly Income', ['household_monthly_income', 'monthly_income', 'income'], (value) =>
         formatPeso(value, { fixed: true })
       ),
-      column('Income Proof', ['income_proof_images'], (value) =>
-        hasIncomeProofValue(value) ? 'Uploaded' : 'Missing'
-      ),
+      column('Income Proof', ['has_income_proof'], (value) =>
+  value === true || value === 'true' || value === 1
+    ? 'Uploaded'
+    : 'Missing'
+),
       column('Assistance Program', ['suggested_programs'], (value) =>
         hasSuggestedProgram({ suggested_programs: value }) ? reportCell(value) : 'No program detected'
       ),

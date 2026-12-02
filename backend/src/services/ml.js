@@ -97,6 +97,19 @@ async function predictHousehold(household) {
     [household.household_id]
   );
 
+  // Fetch income-proof records from the normalized table.
+const incomeProofRows = await query(
+  `
+  SELECT image_path
+  FROM household_income_proofs
+  WHERE household_id = $1
+  ORDER BY uploaded_at DESC
+  `,
+  [household.household_id]
+);
+
+const hasIncomeProof = incomeProofRows.length > 0;
+
   const members = Array.isArray(memberRows)
     ? memberRows
     : [];
@@ -148,8 +161,9 @@ async function predictHousehold(household) {
     household_monthly_income: householdMonthlyIncome,
 
     // Income proof images used to control assistance suggestions.
-income_proof_images: household.income_proof_images ?? [],
     // Household size.
+    has_income_proof: hasIncomeProof,
+    
     member_count: totalFamilySize,
     family_size: totalFamilySize,
     family_number: toNumberOrNull(

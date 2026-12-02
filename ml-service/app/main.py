@@ -179,7 +179,7 @@ class Household(BaseModel):
     monthly_income: float | None = None
     household_monthly_income: float | None = None
 
-    income_proof_images: list[str] | str | None = None
+has_income_proof: bool = False
 
     family_number: int | None = None
     family_position: str | None = None
@@ -834,31 +834,20 @@ def relationships_chart(
 
 
 def has_income_proof(value) -> bool:
-    if value is None:
-        return False
+    if isinstance(value, bool):
+        return value
 
-    if isinstance(value, list):
-        return any(
-            isinstance(item, str) and item.strip()
-            for item in value
-        )
+    if isinstance(value, (int, float)):
+        return value == 1
 
     if isinstance(value, str):
-        value = value.strip()
-
-        if not value or value.lower() in {
-            "null", "none", "[]", "{}", "false"
-        }:
-            return False
-
-        try:
-            parsed = json.loads(value)
-            return has_income_proof(parsed)
-        except (json.JSONDecodeError, TypeError):
-            return True
+        return value.strip().lower() in {
+            "true",
+            "1",
+            "yes",
+        }
 
     return False
-
 # ============================================================
 # PROGRAM MATCHING
 # ============================================================
@@ -881,14 +870,14 @@ def match_programs(
 
     # Only the household head's proof is checked.
     proof_available = has_income_proof(
-        household.income_proof_images
-    )
+    household.has_income_proof
+)
 
     print(
-        "[PROGRAM MATCHING] Household income proof:",
-        household.income_proof_images,
-        flush=True,
-    )
+    "[PROGRAM MATCHING] Household has income proof:",
+    household.has_income_proof,
+    flush=True,
+)
     print(
         "[PROGRAM MATCHING] Proof available:",
         proof_available,
@@ -1449,19 +1438,19 @@ def predict(request: PredictionRequest):
             flush=True,
         )
 
-        print(
-            "[ML] Household proof received:",
-            request.household.income_proof_images,
-            flush=True,
-        )
+print(
+    "[ML] Household has income proof:",
+    request.household.has_income_proof,
+    flush=True,
+)
 
-        print(
-            "[ML] Household proof detected:",
-            has_income_proof(
-                request.household.income_proof_images
-            ),
-            flush=True,
-        )
+print(
+    "[ML] Household proof detected:",
+    has_income_proof(
+        request.household.has_income_proof
+    ),
+    flush=True,
+)
 
         result = predict_one(
             request.household,

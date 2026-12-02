@@ -269,3 +269,25 @@ WHERE validation_status IN ('Pending', 'Approved');
 -- NOTIFICATION INDEX
 CREATE INDEX IF NOT EXISTS idx_notifications_user
 ON notifications(user_id, is_read, created_at DESC);
+-- Child table for one income-proof image per row.
+-- This route source uses households.household_id as its household key.
+-- Confirm household_id is UUID and household_income_proofs is TEXT[] first.
+begin;
+create table if not exists public.household_income_proofs (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(household_id) on delete cascade,
+  image_path text not null,
+  uploaded_at timestamptz not null default now(),
+  constraint household_income_proofs_household_path_unique unique (household_id, image_path)
+);
+create index if not exists household_income_proofs_household_id_idx
+  on public.household_income_proofs (household_id);
+insert into public.household_income_proofs (household_id, image_path)
+select h.household_id, p.proof_path
+from public.households h
+cross join lateral unnest(coalesce(h.household_income_proofs, array[]::text[])) as p(proof_path)
+where p.proof_path is not null and btrim(p.proof_path) <> ''
+on conflict (household_id, image_path) do nothing;
+commit;
+-- Verify migration before running separately:
+-- alter table public.households drop column household_income_proofs;

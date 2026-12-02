@@ -332,40 +332,45 @@ router.post(
       }
 
       // Verify household.
-      const householdRows = await query(
-        `
-        SELECT
-          household_id,
-          household_head_name,
-          income_proof_images
-        FROM households
-        WHERE household_id = $1::uuid
-        `,
-        [household_id]
-      );
+      // Verify household.
+const householdRows = await query(
+  `
+  SELECT
+    household_id,
+    household_head_name
+  FROM households
+  WHERE household_id = $1::uuid
+  `,
+  [household_id]
+);
 
-      if (!householdRows[0]) {
-        return res.status(404).json({
-          error: 'Household not found.',
-        });
-      }
+if (!householdRows[0]) {
+  return res.status(404).json({
+    error: 'Household not found.',
+  });
+}
 
-      const household = householdRows[0];
+const household = householdRows[0];
 
-      const hasIncomeProof =
-        Array.isArray(household.income_proof_images) &&
-        household.income_proof_images.some(
-          (image) =>
-            typeof image === 'string' &&
-            image.trim().length > 0
-        );
+// Check income-proof images from the separate table.
+const incomeProofRows = await query(
+  `
+  SELECT 1
+  FROM household_income_proofs
+  WHERE household_id = $1::uuid
+  LIMIT 1
+  `,
+  [household_id]
+);
 
-      if (!hasIncomeProof) {
-        return res.status(400).json({
-          error:
-            'An income-proof image must be uploaded before this household can be submitted for assistance.',
-        });
-      }
+const hasIncomeProof = incomeProofRows.length > 0;
+
+if (!hasIncomeProof) {
+  return res.status(400).json({
+    error:
+      'An income-proof image must be uploaded before this household can be submitted for assistance.',
+  });
+}
 
       // Verify assistance program.
       const programRows = await query(

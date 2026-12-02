@@ -10,6 +10,38 @@ import {
   Button
 } from '../components/ui';
 
+const calculateAge = (birthday) => {
+  if (!birthday) return '';
+
+  const parts = String(birthday).slice(0, 10).split('-');
+
+  if (parts.length !== 3) return '';
+
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+
+  if (!year || !month || !day) return '';
+
+  const today = new Date();
+
+  let age = today.getFullYear() - year;
+
+  const birthdayHasNotOccurred =
+    today.getMonth() + 1 < month ||
+    (
+      today.getMonth() + 1 === month &&
+      today.getDate() < day
+    );
+
+  if (birthdayHasNotOccurred) {
+    age -= 1;
+  }
+
+  if (age < 0 || age > 120) return '';
+
+  return age;
+};
 
 // ============================================================
 // OCCUPATIONS THAT HAVE DETAILS
@@ -43,12 +75,11 @@ const EMPTY = {
   family_number: 1,
   address: '',
   purok: '',
-  residence: 'Owned',
+  residence: '',
   household_status: 'Active',
   length_residency: 0,
 
   sex: 'male',
-  age: '',
   birthday: '',
   birth_place: '',
   blood_type: '',
@@ -69,12 +100,7 @@ const EMPTY = {
   sanitary_toilet: '',
   potable_water_supply: '',
   four_ps_member: '',
-  house_owner: '',
-  renter: '',
-  sharer: '',
-  caretaker: '',
   consent: '',
-
   created_at: '',
 };
 
@@ -87,7 +113,6 @@ const EMPTY_MEMBER = {
   full_name: '',
   relationship_hh: '',
   birthday: '',
-  age: '',
   sex: 'male',
   civil_status: 'Single',
   education_attainment: '',
@@ -317,10 +342,6 @@ const removeIncomeProofFile = (index) => {
           sanitary_toilet: household.sanitary_toilet ?? '',
           potable_water_supply: household.potable_water_supply ?? '',
           four_ps_member: household.four_ps_member ?? '',
-          house_owner: household.house_owner ?? '',
-          renter: household.renter ?? '',
-          sharer: household.sharer ?? '',
-          caretaker: household.caretaker ?? '',
           consent: household.consent ?? '',
 
           family_position:
@@ -335,8 +356,7 @@ const removeIncomeProofFile = (index) => {
           purok:
             household.purok ?? '',
 
-          residence:
-            household.residence ?? 'Owned',
+          residence: household.residence ?? '',
 
           length_residency:
             household.length_residency ?? 0,
@@ -347,8 +367,7 @@ const removeIncomeProofFile = (index) => {
           sex:
             household.sex ?? 'male',
 
-          age:
-            household.age ?? '',
+        
 
           birthday:
             household.birthday
@@ -545,7 +564,6 @@ const addMember = async () => {
       full_name: member.full_name.trim(),
       relationship_hh: member.relationship_hh || null,
       birthday: member.birthday || null,
-      age: member.age === '' ? null : Number(member.age),
       sex: member.sex || null,
       civil_status: member.civil_status || null,
       education_attainment: member.education_attainment || null,
@@ -583,6 +601,16 @@ const addMember = async () => {
       );
 
       toast.success('Household member updated.');
+    } else if (editingTemporaryMemberId) {
+      // Update the selected unsaved member instead of adding a duplicate.
+      setMembers((previous) =>
+        previous.map((item) =>
+          item.member_id === editingTemporaryMemberId
+            ? { ...payload, member_id: editingTemporaryMemberId }
+            : item
+        )
+      );
+      toast.success('Temporary household member updated.');
     } else if (editId) {
       // Add a member to an existing household.
       const response = await api.post(
@@ -611,6 +639,7 @@ const addMember = async () => {
 
     setMember({ ...EMPTY_MEMBER });
     setEditingMemberId(null);
+    setEditingTemporaryMemberId(null);
   } catch (err) {
     console.error('Failed to save household member:', err);
     toast.error(err?.message || 'Failed to save household member.');
@@ -627,7 +656,6 @@ const editMember = (item) => {
     birthday: item.birthday
       ? String(item.birthday).slice(0, 10)
       : '',
-    age: item.age ?? '',
     sex: item.sex || '',
     civil_status: item.civil_status || '',
     education_attainment: item.education_attainment || '',
@@ -831,10 +859,6 @@ if (duplicateCheck?.duplicate) {
         sanitary_toilet: form.sanitary_toilet || null,
         potable_water_supply: form.potable_water_supply || null,
         four_ps_member: form.four_ps_member || null,
-        house_owner: form.house_owner || null,
-        renter: form.renter || null,
-        sharer: form.sharer || null,
-        caretaker: form.caretaker || null,
         consent: form.consent || null,
 
         family_position:
@@ -853,7 +877,7 @@ if (duplicateCheck?.duplicate) {
           form.purok,
 
         residence:
-          form.residence || 'Owned',
+          form.residence || null,
 
         length_residency:
           form.length_residency === '' ||
@@ -866,12 +890,6 @@ if (duplicateCheck?.duplicate) {
 
         sex:
           form.sex || 'male',
-
-        age:
-          form.age === '' ||
-          form.age == null
-            ? null
-            : Number(form.age),
 
         birthday:
           form.birthday || null,
@@ -984,11 +1002,6 @@ if (incomeProofFiles.length > 0) {
             birthday:
               memberData.birthday || null,
 
-            age:
-              memberData.age === '' ||
-              memberData.age == null
-                ? null
-                : Number(memberData.age),
 
             sex:
               memberData.sex || 'male',
@@ -1264,86 +1277,19 @@ navigate('/update');
               />
             </Row>
 
-
-            <Row label="Residence">
-
-              <div className="flex gap-6 text-lg text-gray-800">
-
-                {[
-                  'Owned',
-                  'Rent',
-                  'Living with relatives'
-                ].map((residence) => (
-
-                  <label
-                    key={residence}
-                    className="flex items-center gap-2"
-                  >
-
-                    <input
-                      type="radio"
-                      name="residence"
-                      value={residence}
-                      checked={
-                        form.residence === residence
-                      }
-                      onChange={set('residence')}
-                      className="accent-brand"
-                    />
-
-                    {residence}
-
-                  </label>
-
-                ))}
-
-              </div>
-
-            </Row>
-
-
-            <Row label="Household Status">
-
-              <div className="flex items-center gap-8 text-lg text-gray-800">
-
-                <label className="flex items-center gap-2 cursor-pointer">
-
-                  <input
-                    type="radio"
-                    name="household_status"
-                    value="Active"
-                    checked={
-                      form.household_status === 'Active'
-                    }
-                    onChange={set('household_status')}
-                    className="accent-[#6E2430]"
-                  />
-
-                  Active
-
-                </label>
-
-
-                <label className="flex items-center gap-2 cursor-pointer">
-
-                  <input
-                    type="radio"
-                    name="household_status"
-                    value="Inactive"
-                    checked={
-                      form.household_status === 'Inactive'
-                    }
-                    onChange={set('household_status')}
-                    className="accent-[#6E2430]"
-                  />
-
-                  Inactive
-
-                </label>
-
-              </div>
-
-            </Row>
+<Row label="Housing Status">
+  <Select
+    value={form.residence}
+    onChange={set('residence')}
+    required
+  >
+    <option value="">Select Housing Status</option>
+    <option value="Owner">Owner</option>
+    <option value="Renter">Renter</option>
+    <option value="Sharer">Sharer</option>
+    <option value="Caretaker">Caretaker</option>
+  </Select>
+</Row>
 
 
             <Row label="Gender">
@@ -1398,17 +1344,14 @@ navigate('/update');
 
 
             <Row label="Age">
-
-              <input
-                className={textCls}
-                type="number"
-                min="0"
-                max="120"
-                value={form.age}
-                onChange={set('age')}
-              />
-
-            </Row>
+  <input
+    className={textCls}
+    type="number"
+    value={calculateAge(form.birthday)}
+    readOnly
+    placeholder="Automatically calculated from birthday"
+  />
+</Row>
 
 
             <Row label="Status">
@@ -1699,30 +1642,6 @@ navigate('/update');
             />
 
             <YesNoUnknown
-              label="House Owner"
-              value={form.house_owner}
-              onChange={set('house_owner')}
-            />
-
-            <YesNoUnknown
-              label="Renter"
-              value={form.renter}
-              onChange={set('renter')}
-            />
-
-            <YesNoUnknown
-              label="Sharer"
-              value={form.sharer}
-              onChange={set('sharer')}
-            />
-
-            <YesNoUnknown
-              label="Caretaker"
-              value={form.caretaker}
-              onChange={set('caretaker')}
-            />
-
-            <YesNoUnknown
               label="Consent"
               value={form.consent}
               onChange={set('consent')}
@@ -1833,41 +1752,63 @@ navigate('/update');
   )}
 
   {/* NEWLY SELECTED IMAGES */}
-  {incomeProofFiles.length > 0 && (
-    <>
-      <h5 className="font-semibold text-sm text-gray-700 mb-2">
-        New Images to Upload
-      </h5>
+  {/* New Images to Upload */}
+{incomeProofFiles.length > 0 && (
+  <div className="mt-4">
+    <h4 className="mb-2 font-semibold">
+      New Images to Upload
+    </h4>
 
-      <div className="space-y-2">
-        {incomeProofFiles.map((file, index) => (
+    <p className="text-sm text-gray-500 mb-3">
+      Click an image to enlarge it. You can also remove selected images.
+    </p>
+
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+      {incomeProofFiles.map((file, index) => {
+        const imageUrl = URL.createObjectURL(file);
+
+        return (
           <div
             key={`${file.name}-${index}`}
-            className="flex items-center justify-between gap-3 rounded-md border bg-white p-3"
+            className="relative border rounded-lg p-2 bg-white shadow-sm"
           >
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-gray-700 truncate">
-                {file.name}
-              </p>
-
-              <p className="text-xs text-gray-400">
-                {(file.size / 1024 / 1024).toFixed(2)} MB
-              </p>
-            </div>
-
+            {/* Remove button */}
             <button
               type="button"
-              onClick={() => removeIncomeProofFile(index)}
-              className="text-red-600 hover:text-red-800 text-sm font-semibold"
-              disabled={incomeProofUploading}
+              onClick={() => {
+                setIncomeProofFiles((prev) =>
+                  prev.filter((_, i) => i !== index)
+                );
+              }}
+              className="absolute top-2 right-2 z-10 bg-red-600 hover:bg-red-700 text-white rounded-full w-7 h-7 flex items-center justify-center shadow"
+              title="Remove image"
             >
-              Remove
+              ×
             </button>
+
+            {/* Image preview - click to enlarge */}
+            <button
+              type="button"
+              onClick={() => setPreviewImage(imageUrl)}
+              className="block w-full cursor-zoom-in"
+              title="Click to enlarge"
+            >
+              <img
+                src={imageUrl}
+                alt={`Income proof ${index + 1}`}
+                className="w-full h-32 object-cover rounded-md"
+              />
+            </button>
+
+            <p className="text-xs text-gray-600 mt-2 break-words">
+              {file.name}
+            </p>
           </div>
-        ))}
-      </div>
-    </>
-  )}
+        );
+      })}
+    </div>
+  </div>
+)}
 
   {incomeProofUploading && (
     <p className="text-sm text-blue-600 mt-3">
@@ -1905,20 +1846,21 @@ navigate('/update');
       onChange={setM('relationship_hh')}
     />
 
-    <Input
-      label="Age"
-      type="number"
-      min="0"
-      max="120"
-      value={member.age ?? ''}
-      onChange={setM('age')}
-    />
+  
 
       <Input
-      label="BirthDate"
-      value={member.birthday || ''}
-      onChange={setM('birthday')}
-    />
+  label="Date of Birth"
+  type="date"
+  value={member.birthday || ''}
+  onChange={setM('birthday')}
+/>
+
+ <Input
+  label="Age"
+  type="number"
+  value={calculateAge(member.birthday)}
+  readOnly
+/>
     
 
     {/* Sex */}
@@ -2104,7 +2046,7 @@ navigate('/update');
 
       <div className="text-sm text-gray-600 mt-1">
         Relationship: {m.relationship_hh || '—'} ·
-        Age: {m.age ?? '—'} ·
+        Age: {calculateAge(m.birthday) || '—'} ·
         Sex: {m.sex || '—'} ·
         Civil Status: {m.civil_status || '—'}
       </div>
@@ -2160,6 +2102,33 @@ navigate('/update');
   </Button>
 
 </div>
+
+{/* Image Enlargement Modal */}
+{/* Full-Screen Image Preview */}
+{previewImage && (
+  <div
+    className="fixed inset-0 z-[9999] bg-black/90 flex items-center justify-center"
+    onClick={() => setPreviewImage(null)}
+  >
+    {/* Close button */}
+    <button
+      type="button"
+      onClick={() => setPreviewImage(null)}
+      className="absolute top-5 right-6 text-white text-5xl font-bold hover:text-gray-300 z-50"
+      title="Close preview"
+    >
+      ×
+    </button>
+
+    {/* Large image */}
+    <img
+      src={previewImage}
+      alt="Enlarged income proof"
+      className="w-screen h-screen object-contain p-4 sm:p-8 cursor-zoom-out"
+      onClick={() => setPreviewImage(null)}
+    />
+  </div>
+)}
 
       </div>
 

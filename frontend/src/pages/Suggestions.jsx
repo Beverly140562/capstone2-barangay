@@ -20,13 +20,10 @@ const PUROKS = [
 ];
 
 function hasIncomeProof(household) {
-  const images = household?.income_proof_images;
-
   return (
-    Array.isArray(images) &&
-    images.some((image) =>
-      typeof image === 'string' ? image.trim().length > 0 : Boolean(image)
-    )
+    household?.has_income_proof === true ||
+    household?.has_income_proof === 'true' ||
+    household?.has_income_proof === 1
   );
 }
 
@@ -948,9 +945,7 @@ export default function Suggestions() {
           />
         </div>
 
-        <PrimaryButton onClick={() => navigate('/calamity-program')}>
-          + Add Household Calamity
-        </PrimaryButton>
+  
       </div>
 
       {/* FILTERS */}

@@ -256,31 +256,30 @@ async function updateById(
   return rows[0] || null;
 }
 
-function hasIncomeProofImages(household) {
-  return (
-    Array.isArray(household?.income_proof_images) &&
-    household.income_proof_images.some(
-      (path) => typeof path === 'string' && path.trim().length > 0
-    )
+async function householdHasIncomeProofImages(householdId) {
+  const rows = await query(
+    `
+      SELECT 1
+      FROM household_income_proofs
+      WHERE household_id = $1
+      LIMIT 1
+    `,
+    [householdId]
   );
+
+  return rows.length > 0;
 }
 
-function applyIncomeProofGate(prediction, household) {
-  const suggestedPrograms = hasIncomeProofImages(household)
-    ? (
-        Array.isArray(prediction?.suggested_programs)
-          ? prediction.suggested_programs
-          : []
-      )
-    : [];
-
+function applyIncomeProofGate(prediction, hasIncomeProof) {
   return {
     ...prediction,
-    suggested_programs: suggestedPrograms,
+    suggested_programs: hasIncomeProof
+      ? (Array.isArray(prediction?.suggested_programs)
+          ? prediction.suggested_programs
+          : [])
+      : [],
   };
 }
-
-
 
 async function refreshHouseholdPrediction(householdId) {
   console.log('[PREDICT] Step 1: Fetching household:', householdId);
@@ -305,10 +304,11 @@ async function refreshHouseholdPrediction(householdId) {
     console.log('[PREDICT] Step 3: Calling ML service.');
 
 const rawPrediction = await predictHousehold(rows[0]);
+const hasIncomeProof = await householdHasIncomeProofImages(householdId);
 
 const prediction = applyIncomeProofGate(
   rawPrediction,
-  rows[0]
+  hasIncomeProof
 );
 
     console.log('[PREDICT] Step 4: ML prediction received:', {
@@ -375,522 +375,234 @@ router.use(auth);
 
 
 /*
-|--------------------------------------------------------------------------
-| HOUSEHOLD INCOME-PROOF IMAGE UPLOADS
-|--------------------------------------------------------------------------
-| Images are stored in:
-|   Supabase Storage: income-proofs
-|
-| Image paths are stored directly in:
-|   households.income_proof_images (TEXT[])
-|
-| No separate metadata table.
-|--------------------------------------------------------------------------
+ |--------------------------------------------------------------------------
+ | HOUSEHOLD INCOME-PROOF IMAGE UPLOADS
+ |--------------------------------------------------------------------------
+ | Storage files in private bucket; one metadata row per image.
+ |--------------------------------------------------------------------------
 */
-
 const INCOME_PROOF_BUCKET = 'income-proofs';
 const INCOME_PROOF_MAX_FILES = 5;
 const INCOME_PROOF_MAX_FILE_SIZE = 5 * 1024 * 1024;
 const INCOME_PROOF_SIGNED_URL_EXPIRY = 3600;
-
 const INCOME_PROOF_TYPES = new Map([
-  ['image/jpeg', 'jpg'],
-  ['image/png', 'png'],
-  ['image/webp', 'webp'],
+  ['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp'],
 ]);
-
 let incomeProofSupabaseAdmin = null;
 
 function getIncomeProofSupabaseAdmin() {
-  if (incomeProofSupabaseAdmin) {
-    return incomeProofSupabaseAdmin;
-  }
-
+  if (incomeProofSupabaseAdmin) return incomeProofSupabaseAdmin;
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
   if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error(
-      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured on the backend.'
-    );
+    throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured on the backend.');
   }
-
-  incomeProofSupabaseAdmin = createClient(
-    supabaseUrl,
-    serviceRoleKey,
-    {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    }
-  );
-
+  incomeProofSupabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   return incomeProofSupabaseAdmin;
 }
 
 const incomeProofUpload = multer({
   storage: multer.memoryStorage(),
-
-  limits: {
-    files: INCOME_PROOF_MAX_FILES,
-    fileSize: INCOME_PROOF_MAX_FILE_SIZE,
-  },
-
+  limits: { files: INCOME_PROOF_MAX_FILES, fileSize: INCOME_PROOF_MAX_FILE_SIZE },
   fileFilter: (_req, file, callback) => {
     if (!INCOME_PROOF_TYPES.has(file.mimetype)) {
-      return callback(
-        new Error('Only JPG, PNG, and WEBP images are allowed.')
-      );
+      return callback(new Error('Only JPG, PNG, and WEBP images are allowed.'));
     }
-
     callback(null, true);
   },
 });
 
 function handleIncomeProofUpload(req, res, next) {
-  incomeProofUpload.array('files', INCOME_PROOF_MAX_FILES)(
-    req,
-    res,
-    (error) => {
-      if (!error) return next();
-
-      const message =
-        error.code === 'LIMIT_FILE_SIZE'
-          ? 'Each image must be 5 MB or smaller.'
-          : error.code === 'LIMIT_FILE_COUNT'
-            ? `You can upload up to ${INCOME_PROOF_MAX_FILES} images at a time.`
-            : error.message || 'Unable to process uploaded images.';
-
-      return res.status(400).json({
-        error: message,
-      });
-    }
-  );
+  incomeProofUpload.array('files', INCOME_PROOF_MAX_FILES)(req, res, (error) => {
+    if (!error) return next();
+    const message = error.code === 'LIMIT_FILE_SIZE'
+      ? 'Each image must be 5 MB or smaller.'
+      : error.code === 'LIMIT_FILE_COUNT'
+        ? `You can upload up to ${INCOME_PROOF_MAX_FILES} images at a time.`
+        : error.message || 'Unable to process uploaded images.';
+    return res.status(400).json({ error: message });
+  });
 }
 
-/*
-|--------------------------------------------------------------------------
-| CREATE SIGNED IMAGE URL
-|--------------------------------------------------------------------------
-*/
-
-async function createIncomeProofImage(supabaseAdmin, path) {
+async function createIncomeProofImage(supabaseAdmin, path, metadata = {}) {
   const { data, error } = await supabaseAdmin.storage
     .from(INCOME_PROOF_BUCKET)
-    .createSignedUrl(
-      path,
-      INCOME_PROOF_SIGNED_URL_EXPIRY
-    );
-
+    .createSignedUrl(path, INCOME_PROOF_SIGNED_URL_EXPIRY);
   if (error) throw error;
-
   return {
+    id: metadata.id || null,
     path,
     url: data.signedUrl,
     name: path.split('/').pop(),
+    uploaded_at: metadata.uploaded_at || null,
   };
 }
 
-/*
-|--------------------------------------------------------------------------
-| UPLOAD HOUSEHOLD INCOME-PROOF IMAGES
-|--------------------------------------------------------------------------
-| POST /api/households/:householdId/income-proofs
-|
-| multipart/form-data:
-|   files
-|
-| Saves paths directly into households.income_proof_images.
-|--------------------------------------------------------------------------
-*/
-
-
-router.post(
-  '/:householdId/income-proofs',
+router.post('/:householdId/income-proofs',
   requireRole('admin', 'staff'),
   handleIncomeProofUpload,
   async (req, res) => {
     const { householdId } = req.params;
     const files = req.files || [];
     const uploadedPaths = [];
-
+    const insertedIds = [];
     try {
-      if (!files.length) {
-        return res.status(400).json({
-          error: 'Select at least one household income-proof image.',
-        });
-      }
-
+      if (!files.length) return res.status(400).json({ error: 'Select at least one household income-proof image.' });
       const householdRows = await query(
-        `
-          SELECT household_id
-          FROM households
-          WHERE household_id = $1
-          LIMIT 1
-        `,
+        `SELECT household_id FROM households WHERE household_id = $1 LIMIT 1`,
         [householdId]
       );
-
-      if (!householdRows.length) {
-        return res.status(404).json({
-          error: 'Household not found.',
-        });
-      }
+      if (!householdRows.length) return res.status(404).json({ error: 'Household not found.' });
 
       const supabaseAdmin = getIncomeProofSupabaseAdmin();
-
-      // Upload images to Supabase Storage.
       for (const file of files) {
         const extension = INCOME_PROOF_TYPES.get(file.mimetype);
-
-        if (!extension) {
-          throw new Error('Unsupported image type.');
-        }
-
+        if (!extension) throw new Error('Unsupported image type.');
         const path = `${householdId}/${randomUUID()}.${extension}`;
-
         const { error: uploadError } = await supabaseAdmin.storage
           .from(INCOME_PROOF_BUCKET)
           .upload(path, file.buffer, {
-            contentType: file.mimetype,
-            cacheControl: '3600',
-            upsert: false,
+            contentType: file.mimetype, cacheControl: '3600', upsert: false,
           });
-
-        if (uploadError) {
-          throw uploadError;
-        }
-
+        if (uploadError) throw uploadError;
         uploadedPaths.push(path);
       }
 
-      // Generate signed image URLs.
-      const images = await Promise.all(
-        uploadedPaths.map((path) =>
-          createIncomeProofImage(supabaseAdmin, path)
-        )
-      );
-
-      // Save image paths without removing existing images.
-      const updatedRows = await query(
-        `
-          UPDATE households
-          SET income_proof_images =
-            COALESCE(income_proof_images, ARRAY[]::TEXT[])
-            || $1::TEXT[]
-          WHERE household_id = $2
-          RETURNING income_proof_images
-        `,
-        [uploadedPaths, householdId]
-      );
-
-      if (!updatedRows.length) {
-        throw new Error('Unable to save image paths to household.');
-      }
-
-      // Refresh vulnerability and assistance suggestions.
-      // Existing images now satisfy the income-proof requirement.
-      let predictionRefreshed = true;
-
-      try {
-        await refreshHouseholdPrediction(householdId);
-      } catch (predictionError) {
-        predictionRefreshed = false;
-
-        console.error(
-          'Income proof uploaded, but prediction refresh failed:',
-          predictionError
+      const insertedRows = [];
+      for (const path of uploadedPaths) {
+        const rows = await query(
+          `INSERT INTO household_income_proofs (household_id, image_path)
+           VALUES ($1, $2) RETURNING id, household_id, image_path, uploaded_at`,
+          [householdId, path]
         );
+        insertedRows.push(rows[0]);
+        insertedIds.push(rows[0].id);
       }
+      const images = await Promise.all(insertedRows.map(row =>
+        createIncomeProofImage(supabaseAdmin, row.image_path, {
+          id: row.id, uploaded_at: row.uploaded_at,
+        })
+      ));
 
+      let predictionRefreshed = true;
+      try { await refreshHouseholdPrediction(householdId); }
+      catch (predictionError) {
+        predictionRefreshed = false;
+        console.error('Income proof uploaded, but prediction refresh failed:', predictionError);
+      }
       return res.status(201).json({
-        success: true,
-        message: 'Household income-proof images uploaded successfully.',
-        images,
-        prediction_refreshed: predictionRefreshed,
+        success: true, message: 'Household income-proof images uploaded successfully.',
+        images, prediction_refreshed: predictionRefreshed,
       });
-
     } catch (error) {
-      // Clean up uploaded files if the upload operation fails.
       if (uploadedPaths.length) {
         try {
-          const supabaseAdmin = getIncomeProofSupabaseAdmin();
-
-          await supabaseAdmin.storage
-            .from(INCOME_PROOF_BUCKET)
-            .remove(uploadedPaths);
-        } catch (cleanupError) {
-          console.error(
-            'Income-proof upload cleanup failed:',
-            cleanupError
+          await query(
+            `DELETE FROM household_income_proofs WHERE household_id = $1 AND image_path = ANY($2::text[])`,
+            [householdId, uploadedPaths]
           );
-        }
+        } catch (cleanupError) { console.error('Income-proof metadata cleanup failed:', cleanupError); }
+        try {
+          await getIncomeProofSupabaseAdmin().storage.from(INCOME_PROOF_BUCKET).remove(uploadedPaths);
+        } catch (cleanupError) { console.error('Income-proof Storage cleanup failed:', cleanupError); }
       }
-
-      console.error(
-        'Household income-proof upload failed:',
-        error
-      );
-
-      return res.status(500).json({
-        error:
-          error.message ||
-          'Failed to upload household income-proof images.',
-      });
+      console.error('Household income-proof upload failed:', error);
+      return res.status(500).json({ error: error.message || 'Failed to upload household income-proof images.' });
     }
   }
 );
 
-
-/*
-|--------------------------------------------------------------------------
-| GET HOUSEHOLD INCOME-PROOF IMAGES
-|--------------------------------------------------------------------------
-| GET /api/households/:householdId/income-proofs
-|
-| Reads image paths directly from households.income_proof_images.
-|--------------------------------------------------------------------------
-*/
-
-router.get(
-  '/:householdId/income-proofs',
+router.get('/:householdId/income-proofs',
   requireRole('admin', 'captain', 'staff'),
   async (req, res) => {
     try {
       const { householdId } = req.params;
-
-      const householdRows = await query(
-        `
-          SELECT
-            household_id,
-            COALESCE(income_proof_images, ARRAY[]::TEXT[])
-              AS income_proof_images
-          FROM households
-          WHERE household_id = $1
-          LIMIT 1
-        `,
+      const households = await query(
+        `SELECT household_id FROM households WHERE household_id = $1 LIMIT 1`,
         [householdId]
       );
+      if (!households.length) return res.status(404).json({ error: 'Household not found.' });
 
-      if (!householdRows.length) {
-        return res.status(404).json({
-          error: 'Household not found.',
-        });
-      }
-
-      const paths = householdRows[0].income_proof_images || [];
-
-      if (!paths.length) {
-        return res.json({
-          images: [],
-        });
-      }
-
-      const supabaseAdmin = getIncomeProofSupabaseAdmin();
-
-      const results = await Promise.all(
-        paths.map(async (path) => {
-          try {
-            return await createIncomeProofImage(
-              supabaseAdmin,
-              path
-            );
-          } catch (error) {
-            console.error(
-              'Unable to generate income-proof URL:',
-              path,
-              error.message
-            );
-
-            return null;
-          }
-        })
+      const proofs = await query(
+        `SELECT id, image_path, uploaded_at FROM household_income_proofs
+         WHERE household_id = $1 ORDER BY uploaded_at ASC`,
+        [householdId]
       );
-
-      return res.json({
-        images: results.filter(Boolean),
-      });
-
+      const admin = getIncomeProofSupabaseAdmin();
+      const images = await Promise.all(proofs.map(async row => {
+        try {
+          return await createIncomeProofImage(admin, row.image_path, {
+            id: row.id, uploaded_at: row.uploaded_at,
+          });
+        } catch (error) {
+          console.error('Unable to generate income-proof URL:', row.image_path, error.message);
+          return null;
+        }
+      }));
+      return res.json({ images: images.filter(Boolean) });
     } catch (error) {
-      console.error(
-        'Household income-proof retrieval failed:',
-        error
-      );
-
-      return res.status(500).json({
-        error:
-          error.message ||
-          'Failed to retrieve household income-proof images.',
-      });
+      console.error('Household income-proof retrieval failed:', error);
+      return res.status(500).json({ error: error.message || 'Failed to retrieve household income-proof images.' });
     }
   }
 );
 
-/*
-|--------------------------------------------------------------------------
-| DELETE HOUSEHOLD INCOME-PROOF IMAGE
-|--------------------------------------------------------------------------
-| DELETE /api/households/:householdId/income-proofs
-|
-| Request body:
-|   { "path": "householdId/image-name.jpg" }
-|--------------------------------------------------------------------------
-*/
-
-
-router.delete(
-  '/:householdId/income-proofs',
+router.delete('/:householdId/income-proofs',
   requireRole('admin', 'staff'),
   async (req, res) => {
     const { householdId } = req.params;
     const { path } = req.body || {};
-
     try {
-      if (
-        typeof path !== 'string' ||
-        !path.trim() ||
-        !path.startsWith(`${householdId}/`)
-      ) {
-        return res.status(400).json({
-          error: 'Invalid income-proof image path.',
-        });
+      if (typeof path !== 'string' || !path.trim() || !path.startsWith(`${householdId}/`)) {
+        return res.status(400).json({ error: 'Invalid income-proof image path.' });
       }
-
-      // Get existing household image paths.
-      const householdRows = await query(
-        `
-          SELECT
-            household_id,
-            COALESCE(income_proof_images, ARRAY[]::TEXT[])
-              AS income_proof_images
-          FROM households
-          WHERE household_id = $1
-          LIMIT 1
-        `,
-        [householdId]
+      const proofRows = await query(
+        `SELECT id, image_path FROM household_income_proofs
+         WHERE household_id = $1 AND image_path = $2 LIMIT 1`,
+        [householdId, path]
       );
+      if (!proofRows.length) return res.status(404).json({ error: 'Income-proof image not found.' });
+      const proof = proofRows[0];
 
-      if (!householdRows.length) {
-        return res.status(404).json({
-          error: 'Household not found.',
-        });
-      }
-
-      const existingPaths =
-        householdRows[0].income_proof_images || [];
-
-      if (!existingPaths.includes(path)) {
-        return res.status(404).json({
-          error: 'Income-proof image not found.',
-        });
-      }
-
-      // Remove the image path from the database.
-      const updatedRows = await query(
-        `
-          UPDATE households
-          SET income_proof_images =
-            array_remove(
-              COALESCE(income_proof_images, ARRAY[]::TEXT[]),
-              $1
-            )
-          WHERE household_id = $2
-          RETURNING income_proof_images
-        `,
-        [path, householdId]
-      );
-
-      if (!updatedRows.length) {
-        throw new Error(
-          'Unable to update household income-proof images.'
-        );
-      }
-
-      // Delete the actual file from Supabase Storage.
-      const supabaseAdmin = getIncomeProofSupabaseAdmin();
-
-      const { error: deleteError } = await supabaseAdmin.storage
-        .from(INCOME_PROOF_BUCKET)
-        .remove([path]);
-
+      await query(`DELETE FROM household_income_proofs WHERE id = $1`, [proof.id]);
+      const { error: deleteError } = await getIncomeProofSupabaseAdmin()
+        .storage.from(INCOME_PROOF_BUCKET).remove([path]);
       if (deleteError) {
-        // Restore the database path if Storage deletion fails.
         await query(
-          `
-            UPDATE households
-            SET income_proof_images =
-              CASE
-                WHEN $1 = ANY(
-                  COALESCE(income_proof_images, ARRAY[]::TEXT[])
-                )
-                THEN income_proof_images
-                ELSE COALESCE(
-                  income_proof_images,
-                  ARRAY[]::TEXT[]
-                ) || ARRAY[$1]::TEXT[]
-              END
-            WHERE household_id = $2
-          `,
-          [path, householdId]
+          `INSERT INTO household_income_proofs (id, household_id, image_path)
+           VALUES ($1, $2, $3) ON CONFLICT (household_id, image_path) DO NOTHING`,
+          [proof.id, householdId, path]
         );
-
         throw deleteError;
       }
 
-      const remainingPaths =
-        updatedRows[0].income_proof_images || [];
-
+      const counts = await query(
+        `SELECT COUNT(*)::int AS count FROM household_income_proofs WHERE household_id = $1`,
+        [householdId]
+      );
+      const remainingImages = Number(counts[0]?.count || 0);
       let predictionRefreshed = true;
-
-      if (remainingPaths.length === 0) {
-        // No income-proof images remain.
-        // Clear suggested programs but preserve vulnerability.
-        await query(
-          `
-            UPDATE households
-            SET suggested_programs = ARRAY[]::TEXT[]
-            WHERE household_id = $1
-          `,
-          [householdId]
-        );
+      if (!remainingImages) {
+        await query(`UPDATE households SET suggested_programs = ARRAY[]::text[] WHERE household_id = $1`, [householdId]);
       } else {
-        // Other images remain, so refresh program recommendations.
-        try {
-          await refreshHouseholdPrediction(householdId);
-        } catch (predictionError) {
+        try { await refreshHouseholdPrediction(householdId); }
+        catch (predictionError) {
           predictionRefreshed = false;
-
-          console.error(
-            'Image deleted, but prediction refresh failed:',
-            predictionError
-          );
+          console.error('Image deleted, but prediction refresh failed:', predictionError);
         }
       }
-
       return res.json({
-        success: true,
-        message: 'Income-proof image deleted successfully.',
-        remaining_images: remainingPaths.length,
-        prediction_refreshed: predictionRefreshed,
+        success: true, message: 'Income-proof image deleted successfully.',
+        remaining_images: remainingImages, prediction_refreshed: predictionRefreshed,
       });
-
     } catch (error) {
-      console.error(
-        'Household income-proof deletion failed:',
-        error
-      );
-
-      return res.status(500).json({
-        error:
-          error.message ||
-          'Failed to delete household income-proof image.',
-      });
+      console.error('Household income-proof deletion failed:', error);
+      return res.status(500).json({ error: error.message || 'Failed to delete household income-proof image.' });
     }
   }
 );
-
-
 
 /*
 |--------------------------------------------------------------------------
