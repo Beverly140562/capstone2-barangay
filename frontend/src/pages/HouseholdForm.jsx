@@ -2433,7 +2433,6 @@ const importBulkMembers = async () => {
 
       <div className="text-sm text-gray-600 mt-1">
         Relationship: {m.relationship_hh || '—'} ·
-        Date of Birth: {m.birthday || '—'} ·
         Age: {calculateAge(m.birthday) || '—'} ·
         Sex: {m.sex || '—'} ·
         Civil Status: {m.civil_status || '—'}

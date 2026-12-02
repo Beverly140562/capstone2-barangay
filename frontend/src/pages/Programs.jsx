@@ -386,16 +386,7 @@ export default function Programs() {
                           : 'Activate'}
                       </button>
 
-                      <Button
-                        variant="danger"
-                        onClick={() =>
-                          remove(
-                            p.program_id
-                          )
-                        }
-                      >
-                        Delete
-                      </Button>
+                      
                     </div>
                   </div>
                 </div>

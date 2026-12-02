@@ -25,6 +25,12 @@ function History() {
   const [selectedHousehold, setSelectedHousehold] = useState(null);
   const [error, setError] = useState('');
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize] = useState(10);
+
+  const [sortBy, setSortBy] = useState('household_head_name');
+  const [sortOrder, setSortOrder] = useState('asc');
+
 
   useEffect(() => {
     loadHistory();
@@ -98,9 +104,6 @@ function History() {
   }
 };
 
-// ============================================================
-// COMBINE REGULAR AND CALAMITY BENEFICIARY RECORDS
-// ============================================================
 // ============================================================
 // COMBINE REGULAR AND CALAMITY BENEFICIARY RECORDS
 // PREVENT DUPLICATE CALAMITY RECORDS
@@ -332,6 +335,87 @@ const getDecisionDate = (program) => {
   );
 };
 
+// ============================================================
+// SORT HOUSEHOLDS
+// ============================================================
+const sortedHouseholds = useMemo(() => {
+  const getSortValue = (household) => {
+    switch (sortBy) {
+      case 'purok':
+        return String(household.purok || '').toLowerCase();
+
+      case 'vulnerability':
+        return String(household.vulnerability || '').toLowerCase();
+
+      case 'programs':
+        return household.programs.length;
+
+      case 'latest_decision':
+        return Math.max(
+          ...household.programs.map((program) => {
+            const date = getDecisionDate(program);
+            const timestamp = date ? new Date(date).getTime() : 0;
+
+            return Number.isNaN(timestamp) ? 0 : timestamp;
+          }),
+          0
+        );
+
+      case 'household_head_name':
+      default:
+        return String(
+          household.household_head_name || ''
+        ).toLowerCase();
+    }
+  };
+
+  return [...groupedHouseholds].sort((a, b) => {
+    const valueA = getSortValue(a);
+    const valueB = getSortValue(b);
+
+    let comparison = 0;
+
+    if (typeof valueA === 'number' && typeof valueB === 'number') {
+      comparison = valueA - valueB;
+    } else {
+      comparison = String(valueA).localeCompare(String(valueB));
+    }
+
+    return sortOrder === 'asc'
+      ? comparison
+      : -comparison;
+  });
+}, [groupedHouseholds, sortBy, sortOrder]);
+
+// ============================================================
+// PAGINATION
+// ============================================================
+const totalPages = Math.max(
+  1,
+  Math.ceil(sortedHouseholds.length / pageSize)
+);
+
+const paginatedHouseholds = useMemo(() => {
+  const startIndex = (currentPage - 1) * pageSize;
+
+  return sortedHouseholds.slice(
+    startIndex,
+    startIndex + pageSize
+  );
+}, [sortedHouseholds, currentPage, pageSize]);
+
+// Reset to first page when filters or sorting change
+useEffect(() => {
+  setCurrentPage(1);
+}, [search, statusFilter, sortBy, sortOrder]);
+
+// Keep the current page valid after refreshing or removing records
+useEffect(() => {
+  if (currentPage > totalPages) {
+    setCurrentPage(totalPages);
+  }
+}, [currentPage, totalPages]);
+
 const getDecisionMaker = (program) => {
   return (
     program.approved_by_name ||
@@ -508,6 +592,63 @@ const rejectedCount = combinedHistory.filter(
             />
           </div>
 
+          {/* SORTING */}
+<div className="mt-4 flex flex-col gap-3 border-t border-gray-100 pt-4 md:flex-row md:items-center">
+
+  <label className="text-xl font-semibold text-gray-600">
+    Sort by:
+  </label>
+
+  <select
+    value={sortBy}
+    onChange={(e) => setSortBy(e.target.value)}
+    className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-xl outline-none focus:border-[#6E2430] md:w-64"
+  >
+    <option value="household_head_name">
+      Household Head
+    </option>
+
+    <option value="purok">
+      Purok
+    </option>
+
+    <option value="vulnerability">
+      Vulnerability
+    </option>
+
+    <option value="programs">
+      Number of Programs
+    </option>
+
+    <option value="latest_decision">
+      Latest Decision Date
+    </option>
+  </select>
+
+  <button
+    type="button"
+    onClick={() =>
+      setSortOrder((previous) =>
+        previous === 'asc' ? 'desc' : 'asc'
+      )
+    }
+    className="flex w-fit items-center gap-2 rounded-lg border border-[#6E2430] px-4 py-3 text-xl font-medium text-[#6E2430] transition hover:bg-[#6E2430] hover:text-white"
+  >
+    {sortOrder === 'asc' ? (
+      <>
+        <ChevronUp size={22} />
+        Ascending
+      </>
+    ) : (
+      <>
+        <ChevronDown size={22} />
+        Descending
+      </>
+    )}
+  </button>
+
+</div>
+
         </div>
       </div>
 
@@ -521,9 +662,9 @@ const rejectedCount = combinedHistory.filter(
           </h2>
 
           <p className="text-xl text-gray-500">
-            {groupedHouseholds.length} household
-            {groupedHouseholds.length !== 1 ? 's' : ''} found
-          </p>
+  {sortedHouseholds.length} household
+  {sortedHouseholds.length !== 1 ? 's' : ''} found
+</p>
         </div>
 
         {/* LOADING */}
@@ -555,7 +696,7 @@ const rejectedCount = combinedHistory.filter(
           /* HOUSEHOLDS */
           <div className="divide-y divide-gray-200">
 
-            {groupedHouseholds.map((household) => {
+            {paginatedHouseholds.map((household) => {
               const isExpanded =
                 expandedHousehold === household.household_id;
 
@@ -745,8 +886,83 @@ const rejectedCount = combinedHistory.filter(
             })}
 
           </div>
+
+          
         )}
       </div>
+
+      {/* PAGINATION */}
+{!loading && sortedHouseholds.length > 0 && (
+  <div className="flex flex-col gap-4 border-t border-gray-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+
+    {/* RESULTS RANGE */}
+    <p className="text-lg text-gray-600">
+      Showing{' '}
+      <span className="font-semibold text-[#6E2430]">
+        {(currentPage - 1) * pageSize + 1}
+      </span>
+      {' '}to{' '}
+      <span className="font-semibold text-[#6E2430]">
+        {Math.min(
+          currentPage * pageSize,
+          sortedHouseholds.length
+        )}
+      </span>
+      {' '}of{' '}
+      <span className="font-semibold text-[#6E2430]">
+        {sortedHouseholds.length}
+      </span>
+      {' '}households
+    </p>
+
+    {/* PAGE CONTROLS */}
+    <div className="flex flex-wrap items-center gap-2">
+
+      <button
+        type="button"
+        onClick={() =>
+          setCurrentPage((page) => Math.max(1, page - 1))
+        }
+        disabled={currentPage === 1}
+        className="rounded-lg border border-gray-300 px-4 py-2 text-lg font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Previous
+      </button>
+
+      {Array.from(
+        { length: totalPages },
+        (_, index) => index + 1
+      ).map((page) => (
+        <button
+          key={page}
+          type="button"
+          onClick={() => setCurrentPage(page)}
+          className={`min-w-10 rounded-lg border px-3 py-2 text-lg font-semibold transition ${
+            currentPage === page
+              ? 'border-[#6E2430] bg-[#6E2430] text-white'
+              : 'border-gray-300 text-gray-700 hover:bg-gray-100'
+          }`}
+        >
+          {page}
+        </button>
+      ))}
+
+      <button
+        type="button"
+        onClick={() =>
+          setCurrentPage((page) =>
+            Math.min(totalPages, page + 1)
+          )
+        }
+        disabled={currentPage === totalPages}
+        className="rounded-lg border border-gray-300 px-4 py-2 text-lg font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Next
+      </button>
+
+    </div>
+  </div>
+)}
 
 
       {/* ========================================================
