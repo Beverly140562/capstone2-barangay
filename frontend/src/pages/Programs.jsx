@@ -335,6 +335,24 @@ export default function Programs() {
                   </p>
 
                   <p className="text-xl text-muted mt-1">
+  <span className="font-semibold">
+    Deactivated Date:
+  </span>{' '}
+  {p.is_active
+    ? '—'
+    : p.deactivated_at
+      ? new Date(p.deactivated_at).toLocaleDateString(
+          'en-PH',
+          {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          }
+        )
+      : '—'}
+</p>
+
+                  <p className="text-xl text-muted mt-1">
                     {p.description ||
                       'No description provided.'}
                   </p>

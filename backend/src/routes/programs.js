@@ -27,6 +27,7 @@ router.get('/', async (req, res) => {
         p.description,
         p.eligibility_rules,
         p.created_at,
+        p.deactivated_at,
         p.is_active,
 
         (
@@ -520,45 +521,70 @@ if (!hasIncomeProof) {
 );
 
 
-router.patch('/:id/status', requireRole('admin', 'staff'), async (req, res) => {
-  try {
-    const { is_active } = req.body;
 
-    if (typeof is_active !== 'boolean') {
-      return res.status(400).json({
-        error: 'is_active must be true or false.',
+router.patch(
+  '/:id/status',
+  requireRole('admin', 'staff'),
+  async (req, res) => {
+    try {
+      const { is_active } = req.body;
+
+      if (typeof is_active !== 'boolean') {
+        return res.status(400).json({
+          error: 'is_active must be true or false.',
+        });
+      }
+
+      const result = await query(
+        `
+        UPDATE assistance_programs
+        SET
+          is_active = $1,
+          deactivated_at = CASE
+            WHEN $1 = TRUE THEN NULL
+            WHEN is_active = TRUE AND $1 = FALSE THEN NOW()
+            ELSE deactivated_at
+          END
+        WHERE program_id = $2::uuid
+        RETURNING *
+        `,
+        [is_active, req.params.id]
+      );
+
+      if (!result[0]) {
+        return res.status(404).json({
+          error: 'Assistance program not found.',
+        });
+      }
+
+      // Activity logging
+      try {
+        await logActivity(
+          req,
+          is_active ? 'ACTIVATE_PROGRAM' : 'DEACTIVATE_PROGRAM',
+          `${is_active ? 'Activated' : 'Deactivated'} assistance program "${result[0].program_name}".`
+        );
+      } catch (logError) {
+        console.error('PROGRAM STATUS LOG ERROR:', logError);
+      }
+
+      return res.json({
+        success: true,
+        message: is_active
+          ? 'Assistance program activated successfully.'
+          : 'Assistance program deactivated successfully.',
+        program: result[0],
+      });
+
+    } catch (error) {
+      console.error('UPDATE PROGRAM STATUS ERROR:', error);
+
+      return res.status(500).json({
+        error: error.message || 'Failed to update assistance program status.',
       });
     }
-
-    const result = await query(
-      `
-      UPDATE assistance_programs
-      SET is_active = $1
-      WHERE program_id = $2::uuid
-      RETURNING *
-      `,
-      [is_active, req.params.id]
-    );
-
-    if (!result[0]) {
-      return res.status(404).json({
-        error: 'Assistance program not found.',
-      });
-    }
-
-    return res.json({
-      message: is_active
-        ? 'Assistance program activated successfully.'
-        : 'Assistance program deactivated successfully.',
-      program: result[0],
-    });
-  } catch (error) {
-    console.error('UPDATE PROGRAM STATUS ERROR:', error);
-
-    return res.status(500).json({
-      error: error.message,
-    });
   }
-});
+);
+
 
 module.exports = router;
