@@ -1430,6 +1430,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.surname}
                 onChange={set('surname')}
+                placeholder="Enter surname"
               />
             </Row>
 
@@ -1438,6 +1439,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.given_name}
                 onChange={set('given_name')}
+                placeholder="Enter given name"
                 required
               />
             </Row>
@@ -1447,6 +1449,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.middle_name}
                 onChange={set('middle_name')}
+                placeholder="Enter middle name"
               />
             </Row>
 
@@ -1455,6 +1458,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.birth_place}
                 onChange={set('birth_place')}
+                placeholder="Enter birth place"
               />
             </Row>
 
@@ -1477,6 +1481,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.family_position}
                 onChange={set('family_position')}
+                placeholder="Enter family position"
               />
             </Row>
 
@@ -1485,6 +1490,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.address}
                 onChange={set('address')}
+                placeholder="Enter address"
                 required
               />
             </Row>
@@ -1497,6 +1503,7 @@ export default function HouseholdForm() {
                 value={form.family_number}
                 onChange={set('family_number')}
                 required
+                placeholder="Enter family number"
               />
             </Row>
 
@@ -1704,6 +1711,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.contact_number}
                 onChange={set('contact_number')}
+                placeholder="Enter contact number"
               />
             </Row>
 
@@ -1747,6 +1755,7 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.religion}
                 onChange={set('religion')}
+                placeholder="Enter religion"
               />
             </Row>
 
