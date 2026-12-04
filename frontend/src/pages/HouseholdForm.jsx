@@ -1530,6 +1530,7 @@ export default function HouseholdForm() {
                 min="0"
                 value={form.length_residency}
                 onChange={set('length_residency')}
+                placeholder="Enter years residency"
               />
             </Row>
 
@@ -2062,12 +2063,15 @@ export default function HouseholdForm() {
               label="Full Name"
               value={member.full_name || ''}
               onChange={setM('full_name')}
+              placeholder = "Enter Fullname"
             />
 
             <Input
               label="Relationship"
               value={member.relationship_hh || ''}
               onChange={setM('relationship_hh')}
+              placeholder = "Enter relationship to household"
+
             />
 
             <Input
@@ -2082,6 +2086,7 @@ export default function HouseholdForm() {
               type="number"
               value={calculateAge(member.birthday)}
               readOnly
+              placeholder = "Age"
             />
 
             <MemberSelect
@@ -2154,6 +2159,7 @@ export default function HouseholdForm() {
               step="0.01"
               value={member.monthly_income ?? ''}
               onChange={setM('monthly_income')}
+              placeholder = "Enter monthly income"
             />
 
             <MemberSelect
