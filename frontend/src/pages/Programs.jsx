@@ -64,49 +64,52 @@ export default function Programs() {
   }, []);
 
   const toggleStatus = async (program) => {
-    const newStatus = !Boolean(program.is_active);
+  const newStatus = !Boolean(program.is_active);
 
-    try {
-      setUpdatingId(program.program_id);
+  try {
+    setUpdatingId(program.program_id);
 
-      await api.patch(
-        `/programs/${program.program_id}/status`,
-        {
-          is_active: newStatus,
-        }
-      );
+    const response = await api.patch(
+      `/programs/${program.program_id}/status`,
+      {
+        is_active: newStatus,
+      }
+    );
 
-      setPrograms((current) =>
-        current.map((item) =>
-          item.program_id === program.program_id
-            ? {
-                ...item,
-                is_active: newStatus,
-              }
-            : item
-        )
-      );
+    const updatedProgram = response?.program || response;
 
-      toast.success(
-        newStatus
-          ? 'Assistance program activated. ML can now use this program for suggestions.'
-          : 'Assistance program deactivated. ML will no longer use this program for new suggestions.'
-      );
-    } catch (err) {
-      console.error(
-        'Failed to update assistance program status:',
-        err
-      );
+    setPrograms((current) =>
+      current.map((item) =>
+        item.program_id === program.program_id
+          ? {
+              ...item,
+              ...updatedProgram,
+              is_active: newStatus,
+            }
+          : item
+      )
+    );
 
-      toast.error(
-        err?.response?.data?.error ||
-          err?.message ||
-          'Failed to update assistance program status.'
-      );
-    } finally {
-      setUpdatingId(null);
-    }
-  };
+    toast.success(
+      newStatus
+        ? 'Assistance program activated. ML can now use this program for suggestions.'
+        : 'Assistance program deactivated. ML will no longer use this program for new suggestions.'
+    );
+  } catch (err) {
+    console.error(
+      'Failed to update assistance program status:',
+      err
+    );
+
+    toast.error(
+      err?.response?.data?.error ||
+        err?.message ||
+        'Failed to update assistance program status.'
+    );
+  } finally {
+    setUpdatingId(null);
+  }
+};
 
   const remove = async (id) => {
     toast(
