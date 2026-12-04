@@ -817,6 +817,9 @@ const rejectedCount = combinedHistory.filter(
                                 Remarks
                               </th>
 
+                              <th className="px-4 py-3">
+                                Deactivated Date
+                              </th>
                             </tr>
                           </thead>
 
@@ -871,6 +874,19 @@ const rejectedCount = combinedHistory.filter(
                                 <td className="max-w-xs text-xl px-4 py-4 text-gray-600">
                                   {program.remarks || 'No remarks'}
                                 </td>
+
+                                {/* DEACTIVATED DATE */}
+                                <td className="max-w-xs px-4 py-4 text-xl">
+  {program.deactivated_at ? (
+    <span className="font-semibold text-red-600">
+      {formatDate(program.deactivated_at)}
+    </span>
+  ) : (
+    <span className="inline-flex rounded-full border border-green-200 bg-green-100 px-3 py-1 font-semibold text-green-700">
+      Active
+    </span>
+  )}
+</td>
 
                               </tr>
                             ))}
@@ -1113,15 +1129,18 @@ const rejectedCount = combinedHistory.filter(
         </div>
 
         {/* DEACTIVATED DATE - VISIBLE ONLY WHEN DEACTIVATED */}
-{program.is_active === false &&
-  program.deactivated_at && (
+{/* DEACTIVATED DATE - ONLY SHOW WHEN PROGRAM IS INACTIVE */}
+{program.record_type !== 'Calamity' &&
+  program.is_active === false && (
     <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
       <p className="text-xl font-semibold uppercase text-red-700">
         Deactivated Date
       </p>
 
       <p className="mt-1 text-xl text-gray-700">
-        {formatDate(program.deactivated_at)}
+        {program.deactivated_at
+          ? formatDate(program.deactivated_at)
+          : 'Date not available'}
       </p>
     </div>
   )}

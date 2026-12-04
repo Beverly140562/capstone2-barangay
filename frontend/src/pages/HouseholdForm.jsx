@@ -1671,6 +1671,8 @@ export default function HouseholdForm() {
                 className={textCls}
                 value={form.ethnicity}
                 onChange={set('ethnicity')}
+                placeholder="Enter only None or N/A if there is no available"
+
               />
             </Row>
 
