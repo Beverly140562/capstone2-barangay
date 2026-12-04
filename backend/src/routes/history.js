@@ -44,6 +44,8 @@ router.get(
           ap.program_name,
           ap.description,
           ap.eligibility_rules,
+          ap.is_active,
+          ap.deactivated_at,
 
           u.full_name AS approved_by_name
 
@@ -259,6 +261,8 @@ router.get(
           ap.program_name,
           ap.description,
           ap.eligibility_rules,
+          ap.is_active,
+          ap.deactivated_at,
 
           u.full_name AS approved_by_name
 

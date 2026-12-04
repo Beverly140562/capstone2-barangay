@@ -1112,6 +1112,20 @@ const rejectedCount = combinedHistory.filter(
           </p>
         </div>
 
+        {/* DEACTIVATED DATE - VISIBLE ONLY WHEN DEACTIVATED */}
+{program.is_active === false &&
+  program.deactivated_at && (
+    <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
+      <p className="text-xl font-semibold uppercase text-red-700">
+        Deactivated Date
+      </p>
+
+      <p className="mt-1 text-xl text-gray-700">
+        {formatDate(program.deactivated_at)}
+      </p>
+    </div>
+  )}
+
         {/* CALAMITY DAMAGE DETAILS */}
         {program.record_type === 'Calamity' && (
           <div className="mt-3 rounded-lg border border-orange-200 bg-orange-50 p-4">
