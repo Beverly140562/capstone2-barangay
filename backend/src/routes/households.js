@@ -363,10 +363,12 @@ async function refreshHouseholdPrediction(householdId) {
     );
 
     console.log('[PREDICT] Step 3: ML prediction received:', {
-      vulnerability: prediction.vulnerability,
-      probabilities: prediction.probabilities,
-      suggested_programs: prediction.suggested_programs,
-    });
+  vulnerability: prediction.vulnerability,
+  probabilities: prediction.probabilities,
+  rf_vulnerability: prediction.rf_vulnerability,
+  rf_vulnerability_prob: prediction.rf_vulnerability_prob,
+  suggested_programs: prediction.suggested_programs,
+});
 
     const suggestedPrograms = Array.isArray(prediction.suggested_programs)
       ? prediction.suggested_programs
