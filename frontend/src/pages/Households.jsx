@@ -101,6 +101,21 @@ function getVulnerabilityProbability(household) {
   return Number(probability) * 100;
 }
 
+function getRFProbability(household) {
+  const probability = household?.rf_vulnerability_prob;
+
+  if (
+    probability === null ||
+    probability === undefined ||
+    probability === '' ||
+    !Number.isFinite(Number(probability))
+  ) {
+    return null;
+  }
+
+  return Number(probability) * 100;
+}
+
 /* ======================================================
    SMALL UI HELPERS
    ====================================================== */
@@ -700,7 +715,7 @@ function HouseholdDrawer({ data, onClose, reload }) {
   };
 
   const programs = normalizeSuggestedPrograms(household.suggested_programs);
-  const probability = getVulnerabilityProbability(household);
+  const probability = getRFProbability(household);
 
   const formatDate = (value) => {
     if (!value) return '—';
@@ -803,59 +818,61 @@ function HouseholdDrawer({ data, onClose, reload }) {
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-6 scrollbar-hide">
-          {/* ML Classification */}
-          <section className="rounded-2xl bg-gradient-to-br from-[#7A2837] to-[#4A1620] p-5 text-white shadow-md">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-lg font-semibold">ML Classification</span>
+          
+{/* ML Classification */}
+<section className="rounded-2xl bg-gradient-to-br from-[#7A2837] to-[#4A1620] p-5 text-white shadow-md">
+  <div className="flex items-center justify-between gap-3">
+    <span className="text-lg font-semibold">ML Classification</span>
 
-              <Badge tone={statusTone(household.vulnerability)}>
-                {household.vulnerability || 'Unclassified'}
-              </Badge>
-            </div>
+    <Badge tone={statusTone(household.rf_vulnerability)}>
+      {household.rf_vulnerability || 'Unclassified'}
+    </Badge>
+  </div>
 
-            <div className="mt-4">
-              <div className="flex items-baseline justify-between">
-                <span className="text-base text-red-100">Probability</span>
-                <span className="text-2xl font-bold">
-                  {probability !== null ? `${probability.toFixed(2)}%` : '—'}
-                </span>
-              </div>
+  <div className="mt-4">
+    <div className="flex items-baseline justify-between">
+      <span className="text-base text-red-100">RF Probability</span>
+      <span className="text-2xl font-bold">
+        {probability !== null ? `${probability.toFixed(2)}%` : '—'}
+      </span>
+    </div>
 
-              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/20">
-                <div
-                  className="h-full rounded-full bg-white transition-all duration-500"
-                  style={{
-                    width: `${probability !== null ? Math.min(probability, 100) : 0}%`,
-                  }}
-                />
-              </div>
-            </div>
+    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/20">
+      <div
+        className="h-full rounded-full bg-white transition-all duration-500"
+        style={{
+          width: `${probability !== null ? Math.min(Math.max(probability, 0), 100) : 0}%`,
+        }}
+      />
+    </div>
+  </div>
 
-            <div className="mt-5 text-lg font-semibold">Suggested Programs</div>
+  <div className="mt-5 text-lg font-semibold">Suggested Programs</div>
 
-            <div className="mt-2 space-y-2.5">
-              {programs.length > 0 ? (
-                programs.map((program, index) => (
-                  <div
-                    key={`${program.program_name}-${index}`}
-                    className="rounded-xl border border-white/20 bg-white/10 p-3.5"
-                  >
-                    <div className="text-lg font-semibold text-white">
-                      {program.program_name}
-                    </div>
+  <div className="mt-2 space-y-2.5">
+    {programs.length > 0 ? (
+      programs.map((program, index) => (
+        <div
+          key={`${program.program_name}-${index}`}
+          className="rounded-xl border border-white/20 bg-white/10 p-3.5"
+        >
+          <div className="text-lg font-semibold text-white">
+            {program.program_name}
+          </div>
 
-                    {program.description && (
-                      <p className="mt-1 text-base leading-snug text-red-100">
-                        {program.description}
-                      </p>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <p className="text-base text-red-200">No suggested programs.</p>
-              )}
-            </div>
-          </section>
+          {program.description && (
+            <p className="mt-1 text-base leading-snug text-red-100">
+              {program.description}
+            </p>
+          )}
+        </div>
+      ))
+    ) : (
+      <p className="text-base text-red-200">No suggested programs.</p>
+    )}
+  </div>
+</section>
+
 
           <Section title="Personal Information">
             <FieldGrid fields={personalFields} />

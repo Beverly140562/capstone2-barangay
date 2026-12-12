@@ -373,22 +373,26 @@ async function refreshHouseholdPrediction(householdId) {
       : [];
 
     const updatedRows = await query(
-      `
-        UPDATE households
-        SET
-          vulnerability = $1,
-          probabilities = $2,
-          suggested_programs = $3
-        WHERE household_id = $4
-        RETURNING *
-      `,
-      [
-        prediction.vulnerability ?? null,
-        prediction.probabilities ?? null,
-        suggestedPrograms,
-        householdId,
-      ]
-    );
+  `
+    UPDATE households
+    SET
+      vulnerability = $1,
+      probabilities = $2,
+      suggested_programs = $3,
+      rf_vulnerability = $4,
+      rf_vulnerability_prob = $5
+    WHERE household_id = $6
+    RETURNING *
+  `,
+  [
+    prediction.vulnerability ?? null,
+    prediction.probabilities ?? null,
+    suggestedPrograms,
+    prediction.rf_vulnerability ?? null,
+    prediction.rf_vulnerability_prob ?? null,
+    householdId,
+  ]
+);
 
     if (!updatedRows.length) {
       throw new Error(
@@ -836,11 +840,13 @@ router.post(
       const rows = await query(
         `
           SELECT
-            household_id,
-            vulnerability,
-            probabilities,
-            suggested_programs
-          FROM households
+  household_id,
+  vulnerability,
+  probabilities,
+  suggested_programs,
+  rf_vulnerability,
+  rf_vulnerability_prob
+FROM households
           WHERE household_id = $1
           LIMIT 1
         `,

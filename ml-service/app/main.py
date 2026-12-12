@@ -1065,14 +1065,10 @@ def match_programs(
 # ============================================================
 
 def display_vulnerability(label: str) -> str:
-    """
-    Convert the Random Forest model class into
-    the application's displayed vulnerability label.
-    """
-
     mapping = {
         "High": "High Vulnerable",
         "Medium": "Moderate Vulnerable",
+        "Moderate": "Moderate Vulnerable",
         "Low": "Low Vulnerable",
     }
 
@@ -1295,27 +1291,52 @@ def predict_one(
     print(input_df.to_dict(orient="records"))
 
     # ========================================================
-    # RANDOM FOREST PREDICTION
-    # ========================================================
+# RANDOM FOREST PREDICTION
+# ========================================================
 
-    rf_prediction = str(_model.predict(input_df)[0])
+# Get the predicted class from the Random Forest.
+rf_prediction = _model.predict(input_df)[0]
+rf_prediction = str(rf_prediction)
 
-    probabilities = _model.predict_proba(input_df)[0]
-    classes = _model.classes_
+# Get probabilities for all available classes.
+probabilities = _model.predict_proba(input_df)[0]
+classes = _model.classes_
 
-    rf_vulnerability = display_vulnerability(rf_prediction)
+# Convert the predicted class into the application's label.
+rf_vulnerability = display_vulnerability(rf_prediction)
 
-    # Probability of the Random Forest's predicted class
-    rf_probability = round(
-        float(max(probabilities)),
-        4,
+# Find the exact index of the predicted class.
+predicted_class_index = next(
+    (
+        index
+        for index, label in enumerate(classes)
+        if str(label) == rf_prediction
+    ),
+    None,
+)
+
+if predicted_class_index is None:
+    raise ValueError(
+        f"Predicted class '{rf_prediction}' was not found "
+        f"in model classes: {[str(label) for label in classes]}"
     )
 
-    # Probabilities for all Random Forest classes
-    probability_result = {
-        str(label): round(float(prob), 4)
-        for label, prob in zip(classes, probabilities)
-    }
+# Get the probability belonging specifically to the predicted class.
+rf_probability = round(
+    float(probabilities[predicted_class_index]),
+    4,
+)
+
+# Get probabilities for all Random Forest classes.
+probability_result = {
+    str(label): round(float(probability), 4)
+    for label, probability in zip(classes, probabilities)
+}
+
+print("[ML] Predicted RF class:", rf_prediction)
+print("[ML] RF vulnerability:", rf_vulnerability)
+print("[ML] RF probabilities:", probability_result)
+print("[ML] Predicted class probability:", rf_probability)
 
     # ========================================================
     # FINAL INCOME-BASED VULNERABILITY CLASSIFICATION

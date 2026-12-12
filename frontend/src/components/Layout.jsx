@@ -68,7 +68,7 @@ export default function Layout({ children }) {
       <aside className="w-[340px] shrink-0 bg-[#6E2430] text-white flex flex-col sticky top-0 h-screen">
         <Link to="/dashboard" className="px-8 py-4 border-b border-white/12">
           <div className="text-3xl font-bold"><img src="/blpic-logo.png" alt="BLPIC-HD Logo" className="w-12 h-12 mr-3 inline-block" /> BLPIC-HD</div>
-          <div className="text-sm mt-3 text-white text-[18px]">Intelligence Barangay Profiling</div>
+          <div className="text-sm mt-3 text-white text-[18px]">Intelligent Barangay Profiling</div>
         </Link>
         <nav className="flex-1 overflow-y-auto py-4 scrollbar-hide">
           {groups.map((g) => (
