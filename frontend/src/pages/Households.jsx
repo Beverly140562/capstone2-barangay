@@ -520,7 +520,7 @@ export default function Households() {
                     </td>
 
                     <td className="px-5 py-3">
-                      <LevelPill vulnerability={h.vulnerability} />
+                      <LevelPill vulnerability={h.rf_vulnerability} />
                     </td>
 
                     <td className="px-5 py-3">
