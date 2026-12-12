@@ -88,6 +88,8 @@ disability_present BOOLEAN DEFAULT FALSE,
     -- Existing ML classification results
     vulnerability VARCHAR(30),
     vulnerability_prob NUMERIC(5,4),
+    rf_vulnerability VARCHAR(30),
+    rf_vulnerability_prob NUMERIC(5,4),
     suggested_programs TEXT[],
 
     -- Validation workflow
